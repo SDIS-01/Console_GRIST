@@ -19575,6 +19575,17 @@ async function revueImprimer(id){
       if(idsAn){ o.idsAnnee=idsAn; o.mention="Millésime PAPRIPACT "+S.prog.an; }
     }
     const w=await revuePrete();
+    if((id==="mec"||id==="pap") && w.revueHtmlAnnexe){
+      const html=await w.revueHtmlAnnexe(id,o);
+      const fr=document.createElement("iframe");
+      fr.style.cssText="position:fixed;left:-14000px;top:0;width:1120px;height:800px;border:0;";
+      document.body.appendChild(fr);
+      fr.onload=()=>{ setTimeout(()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast("Impression impossible : "+e.message,true); }
+        setTimeout(()=>fr.remove(),60000); },250); };
+      fr.srcdoc=html;
+      toast("Revue "+titre+" prête : choisissez « Enregistrer au format PDF »");
+      return;
+    }
     const n=await w.revueConsole(id,o);
     toast("Revue "+titre+" créée ("+n+" page"+(n>1?"s":"")+")");
   }catch(e){ toast("Revue impossible : "+e.message,true); }
@@ -36116,6 +36127,130 @@ async function jeuPAP(table, o){
   });
   return jeu;
 }
+/* ------------------------------------------------------------------
+   Revues MEC 2023 et PAPRIPACT en HTML (imprimées par la console) :
+   cartes par catégorie, détail des lignes non terminées par catégorie,
+   puis lignes terminées ou interrompues.
+   ------------------------------------------------------------------ */
+window.revueHtmlAnnexe = async (id, o) => {
+  o = o || {};
+  const E = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+  const auj = new Date(), date = ("0"+auj.getDate()).slice(-2)+"/"+("0"+(auj.getMonth()+1)).slice(-2)+"/"+auj.getFullYear();
+  const ETATS = [["termine","Terminé","#5E8C31"],["en cours","En cours","#D99A00"],["a engager","À engager","#C0504D"],["interrompu","Interrompu","#595959"]];
+  const PALETTE = ["#7B5EA7","#B23A48","#2E4A7D","#3A9BB5","#E07B39","#5E8C31","#8A6D00","#6B7280"];
+  const sigle = v => String(v).split(/\s+/).filter(w => w && !/^(au|du|de|des|la|le|les|et|à|aux|d'|l')$/i.test(w)).map(w => w[0].toUpperCase()).join("").slice(0,4) || "?";
+  const coulAv = (p, inter) => inter ? "#595959" : p == null ? "#c9d0da" : p >= 76 ? "#9BBB59" : p >= 26 ? "#FFCC00" : p >= 1 ? "#F79646" : "#C0504D";
+  const fr1 = n => n.toFixed(1).replace(".", ",");
+  let lignes = [], titre, sousTitre, unite, uniteP, colCode = false, colEch = false, libLigne, libPorteur, libGrp, libCom;
+  if(id === "mec"){
+    titre = "MEC 2023"; unite = "préconisation"; uniteP = "préconisations"; colCode = true;
+    libLigne = "Préconisation"; libPorteur = "Porteur"; libGrp = "Grpt"; libCom = "Commentaire";
+    sousTitre = "Suivi des préconisations de la mission d'évaluation et de contrôle";
+    const frac = detecteFraction(recMEC, cfg.mecAvancement);
+    const cles = recMEC.length ? Object.keys(recMEC[0]) : [];
+    const cCode = cles.find(k => /^id_?mec/i.test(k)) || cles.find(k => /^code$/i.test(k)) || null;
+    let src = recMEC;
+    if(o.ids){ const s2 = new Set(o.ids); src = src.filter(l => s2.has(l.id)); }
+    src.forEach(l => {
+      const av = cfg.mecAvancement ? versPourcent(l[cfg.mecAvancement], frac) : 0, inter = estInterrompu(l);
+      lignes.push({ code: cCode ? txt(l[cCode]) : "", libelle: txt(l[cfg.mecLibelle]), categorie: txt(l[cfg.mecType]) || "(non renseigné)",
+        porteur: txt(l[cfg.mecPorteur]), groupement: txt(l[cfg.mecGroupement]), commentaire: txt(l[cfg.mecCommentaire]),
+        avancement: av, sansAv: !cfg.mecAvancement || l[cfg.mecAvancement] == null || l[cfg.mecAvancement] === "", statut: statutDeLigne(av, inter) });
+    });
+  } else {
+    titre = "PAPRIPACT"; unite = "action"; uniteP = "actions"; colEch = true;
+    libLigne = "Action"; libPorteur = "Service porteur"; libGrp = "Grpt pilote"; libCom = "Observation porteur";
+    sousTitre = "Programme annuel de prévention des risques professionnels et d'amélioration des conditions de travail";
+    const jeu = await jeuPAP(o.table || "PAPRIPACT", o);
+    lignes = jeu.lignes.map(l => Object.assign({}, l, {
+      statut: l.statut === "s3" ? "termine" : (l.statut === "s1" || l.statut === "s2") ? "en cours" : l.statut === "s0" ? "a engager" : (l.statut || "a engager"),
+      avTexte: l.avctTexte }));
+  }
+  /* catégories : MEC dans l'ordre de gravité, PAPRIPACT par ordre alphabétique */
+  const rang = v => { const s = String(v).toLowerCase(); return /principal/.test(s) ? 0 : /majeur/.test(s) ? 1 : /rappel/.test(s) ? 2 : /non renseign/.test(s) ? 9 : 3; };
+  const cats = [...new Set(lignes.map(l => l.categorie))].sort((a, b) => (id === "mec" ? rang(a) - rang(b) : 0) || a.localeCompare(b, "fr", { numeric:true }));
+  const coulCat = {}; cats.forEach((c, i) => { coulCat[c] = PALETTE[i % PALETTE.length]; });
+  const comptes = l => { const n = {}; ETATS.forEach(e => { n[e[0]] = 0; }); l.forEach(x => { n[x.statut] = (n[x.statut] || 0) + 1; }); return n; };
+  const barre = (n, cls) => { const t = ETATS.reduce((s, e) => s + n[e[0]], 0);
+    return '<div class="' + cls + '">' + (t ? ETATS.filter(e => n[e[0]]).map(e => '<i style="flex:' + n[e[0]] + ';background:' + e[2] + '"></i>').join("") : "") + '</div>'; };
+  const carte = (t, sous, l, coul, fond) => { const n = comptes(l);
+    return '<div class="ra-carte" style="border-top-color:' + coul + (fond ? ';background:' + fond : '') + '"><div class="ra-ct">' + E(t) + '</div>' + (sous ? '<div class="ra-cs">' + E(sous) + '</div>' : '') +
+      '<div class="ra-cn" style="color:' + coul + '">' + l.length + '</div>' + barre(n, "ra-cb") +
+      '<div class="ra-ce">' + ETATS.map(e => '<div><b style="color:' + e[2] + '">' + n[e[0]] + '</b><span>' + e[1] + '</span></div>').join("") + '</div></div>'; };
+  const badge = c => '<span class="ra-cat" style="background:' + coulCat[c] + '" title="' + E(c) + '">' + E(sigle(c)) + '</span>';
+  const statutHtml = s => { const e = ETATS.find(x => x[0] === s) || ETATS[2]; return '<span class="ra-st" style="color:' + e[2] + ';border-color:' + e[2] + '">' + e[1] + '</span>'; };
+  const avHtml = l => { if(l.statut === "interrompu") return '<span class="ra-vide">—</span>';
+    const a = l.avancement;
+    return '<div class="ra-av"><div class="ra-av-b"><i style="width:' + Math.max(0, Math.min(100, a || 0)) + '%;background:' + coulAv(a, false) + '"></i></div><b>' + (l.avTexte && !/%/.test(l.avTexte) ? E(l.avTexte) : (a == null ? "–" : a + " %")) + '</b></div>'; };
+  const comHtml = t => {
+    t = String(t || "").trim(); if(!t) return "";
+    const coupe = s => s.length > 300 ? s.slice(0, 297).replace(/\s+\S*$/, "") + "…" : s;
+    const morceaux = t.split(/\n(?=\s*\d{2}\/\d{2}\/\d{4}\s*—)/).map(x => x.trim()).filter(Boolean);
+    const dat = morceaux.map(x => { const m = x.match(/^(\d{2})\/(\d{2})\/(\d{4})\s*—\s*/); return m ? { m, k: m[3]+m[2]+m[1], x } : null; }).filter(Boolean);
+    if(!dat.length) return E(coupe(t.replace(/\s+/g, " ")));
+    dat.sort((a, b) => b.k.localeCompare(a.k));
+    const d = dat[0], reste = d.x.slice(d.m[0].length), ma = reste.match(/^([^:\n]{1,40}?)\s*:\s*([\s\S]*)$/);
+    const n = morceaux.length - 1;
+    return '<b>' + d.m[1] + '/' + d.m[2] + '/' + d.m[3] + (ma ? ' · ' + E(ma[1].trim()) : '') + '</b> — ' + E(coupe((ma ? ma[2] : reste).replace(/\s+/g, " ").trim())) +
+      (n > 0 ? ' <span class="ra-ant">(+' + n + ' antérieur' + (n > 1 ? 's' : '') + ')</span>' : '');
+  };
+  const nbCol = 6 + (colCode ? 1 : 0) + (colEch ? 1 : 0) + 1;
+  const tete = '<tr class="ra-th"><th>Cat.</th>' + (colCode ? '<th>Code</th>' : '') + '<th>' + libLigne + '</th><th>' + libPorteur + '</th><th>' + libGrp + '</th>' +
+    (colEch ? '<th>Échéance</th>' : '') + '<th>Statut</th><th>Avancement</th><th>' + libCom + '</th></tr>';
+  const cols = '<colgroup><col style="width:4.5%">' + (colCode ? '<col style="width:6%">' : '') + '<col style="width:' + (colCode ? 27 : 26) + '%"><col style="width:10%"><col style="width:6%">' +
+    (colEch ? '<col style="width:7%">' : '') + '<col style="width:7.5%"><col style="width:9.5%"><col></colgroup>';
+  const ligne = l => '<tr class="ra-l"><td>' + badge(l.categorie) + '</td>' + (colCode ? '<td class="ra-code">' + E(l.code || "—") + '</td>' : '') +
+    '<td class="ra-lib">' + E(l.libelle || "(sans libellé)") + '</td><td>' + (l.porteur ? E(l.porteur) : '<span class="ra-vide">—</span>') + '</td>' +
+    '<td>' + (l.groupement ? E(l.groupement) : '<span class="ra-vide">—</span>') + '</td>' +
+    (colEch ? '<td>' + (l.echeance ? E(typeof l.echeance === "string" ? l.echeance : (l.echeance.toLocaleDateString ? l.echeance.toLocaleDateString("fr-FR") : l.echeance)) : '<i class="ra-vide">à définir</i>') + '</td>' : '') +
+    '<td>' + statutHtml(l.statut) + '</td><td>' + avHtml(l) + '</td><td class="ra-com">' + comHtml(l.commentaire) + '</td></tr>';
+  const triCode = (a, b) => String(a.code || a.libelle).localeCompare(String(b.code || b.libelle), "fr", { numeric:true });
+  let detail = "";
+  cats.forEach(c => {
+    const l = lignes.filter(x => x.categorie === c && x.statut !== "termine" && x.statut !== "interrompu").sort(triCode);
+    if(!l.length) return;
+    detail += '<table class="ra-t">' + cols + '<thead><tr class="ra-sec"><td colspan="' + nbCol + '"><div style="border-left-color:' + coulCat[c] + '"><span class="ra-sn">' + E(c) + '</span>' +
+      '<span class="ra-sr">' + l.length + ' en cours de traitement</span>' + barre(comptes(l), "ra-sb") + '</div></td></tr>' + tete + '</thead><tbody>' + l.map(ligne).join("") + '</tbody></table>';
+  });
+  const finis = lignes.filter(x => x.statut === "termine" || x.statut === "interrompu")
+    .sort((a, b) => cats.indexOf(a.categorie) - cats.indexOf(b.categorie) || triCode(a, b));
+  if(finis.length){
+    const parCat = cats.map(c => { const n = finis.filter(x => x.categorie === c).length; return n ? n + " " + sigle(c) : ""; }).filter(Boolean).join(" · ");
+    detail += '<table class="ra-t">' + cols + '<thead><tr class="ra-sec"><td colspan="' + nbCol + '"><div style="border-left-color:#5E8C31"><span class="ra-sn">' + (id === "mec" ? "Préconisations terminées ou interrompues" : "Actions terminées ou interrompues") + '</span>' +
+      '<span class="ra-sr">' + finis.length + ' · ' + parCat + '</span></div></td></tr>' + tete + '</thead><tbody>' + finis.map(ligne).join("") + '</tbody></table>';
+  }
+  const pied = ("SDIS de l'Ain · Revue " + titre + " · édition du " + date).replace(/["\\]/g, "");
+  const css = `@page{size:A4 landscape;margin:11mm 10mm 13mm;@bottom-left{content:"${pied}";font:8pt Tahoma,Verdana,sans-serif;color:#7a7f8a}@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Tahoma,Verdana,sans-serif;color:#7a7f8a}}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:"Open Sans",Tahoma,Verdana,sans-serif;color:#1f2633;font-size:8.6pt;margin:0}
+.ra-h{display:flex;gap:14px;align-items:center;margin-bottom:10px}.ra-h img{height:46px}.ra-h h1{margin:0;font-size:19pt;color:#1f2a44}.ra-h .s{color:#5b6372;font-size:9pt;margin-top:2px}
+.ra-cartes{display:grid;grid-template-columns:repeat(${Math.min(cats.length + 1, 6)},1fr);gap:9px;margin-bottom:8px}
+.ra-carte{border:1px solid #e1e4ea;border-top:4px solid;border-radius:6px;padding:7px 9px}
+.ra-ct{font-weight:bold;font-size:9.6pt}.ra-cs{color:#6b7280;font-size:7.6pt}.ra-cn{font-size:21pt;font-weight:bold;line-height:1.15}
+.ra-cb,.ra-sb{display:flex;height:5px;border-radius:3px;overflow:hidden;background:#eef0f4;margin:4px 0}.ra-cb i,.ra-sb i{display:block;height:100%}
+.ra-ce{display:flex;justify-content:space-around;text-align:center}.ra-ce b{display:block;font-size:11pt}.ra-ce span{font-size:7pt;color:#6b7280}
+.ra-leg{font-size:8pt;color:#4a5160;margin:4px 0 12px}.ra-leg span.ra-cat{margin:0 3px 0 8px}
+h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.ra-h2s{color:#6b7280;font-size:8.6pt;margin-bottom:8px}
+.ra-t{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 12px}.ra-t thead{display:table-header-group}.ra-t tr{break-inside:avoid}
+.ra-sec td{padding:0}.ra-sec>td>div{display:flex;align-items:center;gap:10px;border:1px solid #e1e4ea;border-left:5px solid;background:#f7f8fa;padding:5px 10px;margin-top:4px}
+.ra-sn{font-weight:bold;font-size:11pt}.ra-sr{border:1px solid #d5d9e1;background:#fff;border-radius:10px;padding:1px 8px;font-size:7.8pt;color:#4a5160}.ra-sb{width:110px;margin:0}
+.ra-th th{text-align:left;font-weight:normal;color:#6b7280;font-size:7.5pt;padding:4px;border-bottom:1px solid #d5d9e1}
+.ra-t td{padding:5px 4px;border-bottom:1px solid #eceef2;vertical-align:top}
+.ra-lib{font-weight:600}.ra-code{color:#5b6372;font-size:7.8pt}.ra-vide{color:#9aa1ad}
+.ra-cat{display:inline-block;color:#fff;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
+.ra-st{display:inline-block;border:1px solid;border-radius:10px;padding:0 6px;font-size:7.3pt;white-space:nowrap}
+.ra-av{display:flex;align-items:center;gap:6px}.ra-av-b{flex:1;height:6px;background:#eceef2;border-radius:3px;overflow:hidden}.ra-av-b i{display:block;height:100%}.ra-av b{font-size:8pt;white-space:nowrap}
+.ra-com{font-size:7.6pt;color:#3b4252}.ra-ant{color:#8a909b}`;
+  const mention = o.mention ? " · " + E(o.mention) : "";
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Revue ' + E(titre) + '</title><style>' + css + '</style></head><body>' +
+    '<div class="ra-h"><img src="' + LOGO_B64 + '" alt=""><div><h1>Revue ' + E(titre) + '</h1><div class="s">' + E(sousTitre) + ' · édition du ' + date + mention + ' · ' +
+      lignes.length + ' ' + (lignes.length > 1 ? uniteP : unite) + '</div></div></div>' +
+    '<div class="ra-cartes">' + carte(titre, uniteP, lignes, "#C0504D", "#FFF8EC") + cats.slice(0, 5).map(c => carte(c, "", lignes.filter(x => x.categorie === c), coulCat[c])).join("") + '</div>' +
+    '<div class="ra-leg">' + (id === "mec" ? "Catégories" : "Familles") + ' :' + cats.map(c => badge(c) + E(c)).join("") + '</div>' +
+    '<h2>Détail des ' + uniteP + '</h2><div class="ra-h2s">Par ' + (id === "mec" ? "catégorie" : "famille") + ' (' + uniteP + ' non terminées), puis ' + uniteP + ' terminées ou interrompues</div>' +
+    (detail || '<p>Aucune ligne.</p>') + '</body></html>';
+};
+
 /* id : "mec" | "pap" | "p2a" ; o : {ids, groupements, sponsors, mention, table} */
 window.revueConsole = async (id, o) => {
   o = o || {};
