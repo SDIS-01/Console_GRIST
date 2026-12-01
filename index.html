@@ -553,6 +553,12 @@ label.jc-solde.coche{background:#eaf2dc;border-color:#c9dcaa;color:#5f7a2a;}
 .nr-fen{width:min(1000px,100%);background:#fff;border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.3);overflow:hidden;}
 .nr-tete{display:flex;align-items:center;gap:10px;background:var(--bleu);color:#fff;padding:12px 16px;}
 .nr-tete h2{margin:0;font-size:14px;}
+.cn-tab{width:100%;border-collapse:collapse;font-size:12.5px;}
+.cn-tab th{text-align:left;color:var(--gris);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--trait);}
+.cn-tab td{padding:7px 8px;border-bottom:1px solid #eef0f4;vertical-align:top;}
+.cn-tab td.cn-pb{color:#9a5b00;}
+.cn-corps{padding:12px 16px;max-height:70vh;overflow:auto;}
+.cn-intro{margin:0 0 10px;color:var(--gris);font-size:12.5px;}
 .nr-x{margin-left:auto;background:rgba(255,255,255,.15);border:0;color:#fff;width:30px;height:30px;border-radius:6px;font-size:14px;}
 .nr-barre{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--trait);}
 .nr-chiffre{display:inline-flex;align-items:baseline;gap:6px;background:var(--fond);border:1px solid var(--trait);border-radius:8px;padding:6px 12px;}
@@ -4487,6 +4493,48 @@ function progInit(){
     an.onchange=()=>{ S.prog.an=an.value; progSync(); progRendre(); rendreListe(); };
   }
 }
+/* -----------------------------------------------------------------------
+   Contrôle Nature / millésimes (menu Admin) : le millésime AV ou PEPS le
+   plus récent dit ce que la ligne devrait être aujourd'hui (à égalité :
+   PEPS). Signale les lignes dont la Nature ne suit pas. Ne modifie rien.
+   ----------------------------------------------------------------------- */
+function incoherencesNature(){
+  const c=S.cfg, out=[];
+  if(!c.colNature || !(colMilPEPS()||colMilAV())) return out;
+  (S.data.main||[]).filter(estProjet).forEach(p=>{
+    const n=natureDe(p), pe=anneesCol(p,colMilPEPS()).map(Number), av=anneesCol(p,colMilAV()).map(Number);
+    if(!pe.length && !av.length) return;
+    const dP=pe.length?Math.max(...pe):0, dA=av.length?Math.max(...av):0;
+    let pb="";
+    if(n==="AV" && dP && dP>=dA) pb="Nature AV alors que le dernier millésime est PEPS "+dP;
+    else if(n==="PEPS" && dA && dA>dP) pb="Nature PEPS alors que le dernier millésime est AV "+dA;
+    if(pb) out.push({p,pb,pe,av});
+  });
+  return out;
+}
+async function ouvrirCtrlNature(){
+  if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
+  const l=incoherencesNature();
+  if(!l.length){ toast("Aucune incohérence entre Nature et millésimes."); return; }
+  if(!await motDePasseValide("Mot de passe pour le contrôle Nature / millésimes :")) return;
+  const c=S.cfg;
+  const v=document.createElement("div");
+  v.className="nr-voile";
+  v.innerHTML='<div class="nr-fen" role="dialog" aria-modal="true"><div class="nr-tete"><h2>Contrôle Nature / millésimes — '+l.length+' ligne'+(l.length>1?"s":"")+' à vérifier</h2>'+
+    '<button type="button" class="nr-x" aria-label="Fermer">✕</button></div><div class="cn-corps">'+
+    '<p class="cn-intro">Le millésime AV ou PEPS le plus récent indique ce que la ligne devrait être aujourd\'hui. Rien n\'est modifié : corrigez la Nature (ou les millésimes) dans Grist ou dans la fiche.</p>'+
+    '<table class="cn-tab"><thead><tr><th>Projet / action</th><th>Nature</th><th>Millésime AV</th><th>Millésime PEPS</th><th>Constat</th><th></th></tr></thead><tbody>'+
+    l.map(x=>'<tr><td>'+esc(lire(c.tblMain,x.p,c.colLibelle)||"(sans libellé)")+'</td><td>'+esc(natureDe(x.p))+'</td>'+
+      '<td>'+esc(x.av.join(", ")||"—")+'</td><td>'+esc(x.pe.join(", ")||"—")+'</td><td class="cn-pb">'+esc(x.pb)+'</td>'+
+      '<td><button type="button" class="btn-2" data-cn="'+x.p.id+'">Ouvrir</button></td></tr>').join("")+
+    '</tbody></table></div></div>';
+  document.body.appendChild(v);
+  const fermer=()=>v.remove();
+  v.querySelector(".nr-x").onclick=fermer;
+  v.addEventListener("click",e=>{ if(e.target===v) fermer(); });
+  v.querySelectorAll("[data-cn]").forEach(b=>b.onclick=()=>{ fermer(); ouvrirFiche(S.data.main.find(r=>r.id===Number(b.dataset.cn))); });
+}
+
 /* « AV 2026 → PEPS 2027 » : parcours d'une ligne d'après ses millésimes */
 function parcoursHtml(p){
   const l=[];
@@ -18223,6 +18271,8 @@ function menuEditionsHtml(){
         it("","recap-notifs","🔒 Récapitulatif des notifications","mot de passe") : '')+
     (typeof autNbOccurrences==="function" && autNbOccurrences()
       ? it("","corr-auteur","🔒 Corriger les commentaires « AUTEUR » ("+autNbOccurrences()+")","mot de passe") : '')+
+    (typeof incoherencesNature==="function" && incoherencesNature().length
+      ? it("","ctrl-nature","🔒 Contrôle Nature / millésimes ("+incoherencesNature().length+")","mot de passe") : '')+
     (typeof hmNbSansProjet==="function" && hmNbSansProjet()
       ? it("","corr-hm","🔒 Compléter l'historique sans projet ("+hmNbSansProjet()+")","mot de passe") : '')+
     '<div class="ed-version">Version du 09/11/2026 · 14 h 55</div>';
@@ -18237,6 +18287,7 @@ async function lancerEdition(id){
   if(id==="demandes"){ demOuvrirAdmin(); return; }
   if(id==="corr-auteur"){ autCorriger(); return; }
   if(id==="corr-hm"){ hmReparer(); return; }
+  if(id==="ctrl-nature"){ ouvrirCtrlNature(); return; }
   if(id==="recap-notifs"){
     if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
     ouvrirRecapNotifs(); return;
