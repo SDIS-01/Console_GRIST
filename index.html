@@ -22296,8 +22296,8 @@ function revueP2AHtml(mode){
   const av=R.filter(r=>r.type==="AV"), meo=R.filter(r=>r.type==="MEO"), peps=R.filter(r=>r.type==="PEPS");
   const action=av.concat(meo);
   const nbPepsMeo=new Set(meo.map(r=>r.p.id)).size;
-  const carte=(titre,sous,l,coul,fond)=>{
-    const n=rvComptes(l.map(r=>r.x)), m=rvMoy(l.map(r=>r.x));
+  const carte=(titre,sous,l,coul,fond,lMoy)=>{
+    const n=rvComptes(l.map(r=>r.x)), m=rvMoy((lMoy||l).map(r=>r.x));
     return '<div class="rv-carte" style="border-top-color:'+coul+(fond?';background:'+fond:'')+'"><div class="rv-ct">'+titre+'</div><div class="rv-cs">'+sous+'</div>'+
       '<div class="rv-cn"><b style="color:'+coul+'">'+l.length+'</b><span>avancement moyen<br><b>'+(m==null?"—":rvNombre(m,1)+" %")+'</b></span></div>'+
       rvBarreEtats(n,"rv-cb")+'<div class="rv-ce">'+RV_ETATS.map(e=>'<div><b style="color:'+e[2]+'">'+n[e[0]]+'</b><span>'+e[1]+'</span></div>').join("")+'</div></div>';
@@ -22390,7 +22390,7 @@ h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8
       action.length+' action'+(action.length>1?'s':'')+' au P2A ('+av.length+' AV + '+meo.length+' MEO) · '+peps.length+' projet'+(peps.length>1?'s':'')+' PEPS sans MEO</div></div></div>'+
     '<div class="rv-intro">Le '+esc(titreAn)+' se compose des <b>actions AV</b> et des <b>actions de mise en œuvre (MEO)</b> déclinées des projets PEPS. Le détail réunit, pour chaque '+
       (mode==="sponsor"?'sponsor CODIR':'groupement')+', ses actions AV, ses projets PEPS et leurs MEO.</div>'+
-    '<div class="rv-cartes">'+carte(esc(titreAn),"AV + MEO, hors interrompus pour la moyenne",action,"#E07B39","#FFF8EC")+
+    '<div class="rv-cartes">'+carte(esc(titreAn),"AV + MEO ; moyenne hors interrompus, PEPS sans MEO compté comme une MEO",action,"#E07B39","#FFF8EC",action.concat(peps))+
       carte("Actions AV","actions annuelles hors PEPS",av,"#3D5A80")+
       carte("MEO","issues de "+nbPepsMeo+" projet"+(nbPepsMeo>1?"s":"")+" PEPS",meo,"#7B5EA7")+
       carte("Projets PEPS sans MEO","MEO à décliner",peps,"#E07B39")+'</div>'+
@@ -22436,8 +22436,8 @@ function rendreP2A(){
   const etat=x=>etatDe(x);
   const n={termine:0,encours:0,afaire:0,interrompu:0};
   L.forEach(l=>{ n[etat(l.x)]=(n[etat(l.x)]||0)+1; });
-  /* avancement moyen : actions AV et actions MEO seulement (pas les projets PEPS inscrits eux-mêmes) */
-  const avs=L.filter(l=>l.estAction || natureDe(l.x)==="AV").map(l=>pct(l.x[c.colAvancement])).filter(v=>v!=null);
+  /* avancement moyen : actions AV et MEO ; un projet PEPS sans MEO compte comme une MEO */
+  const avs=L.map(l=>pct(l.x[c.colAvancement])).filter(v=>v!=null);
   const moy=avs.length?Math.round(avs.reduce((a,b)=>a+b,0)/avs.length):null;
   const cleG=l=>APP.p2a.grp==="nature"?(natureDe(l.p)||"—"):(lire(c.tblMain,l.p,c.colGroupement)||"Sans groupement");
   const groupes=new Map();
@@ -22478,7 +22478,7 @@ function rendreP2A(){
       '<button type="button" class="anx-pdf" id="p2a-revue" title="Revue PDF du P2A de l\'année choisie, regroupée par groupement ou par sponsor CODIR">📄 Revue P2A ▾</button>'+
       '<button type="button" class="anx-xl" id="p2a-xl">⬇ Excel</button></div>'+
     '<div class="kpi-app p2a-kpi">'+kpi(L.length,"inscriptions")+kpi(n.termine,"terminées","#4E7D2A")+kpi(n.encours,"en cours","#A2551A")+
-      kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen (actions AV et MEO)")+'</div>'+
+      kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen (AV et MEO)")+'</div>'+
     (L.length?'<div class="et-defil"><table class="app-table p2a-table"><thead><tr><th>Projet / action</th><th>Nature</th><th>Priorité</th><th>Groupement</th>'+
       '<th>Porteur</th><th>Échéance</th><th>Avancement</th><th>Statut</th></tr></thead><tbody>'+corps+'</tbody></table></div>'
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
