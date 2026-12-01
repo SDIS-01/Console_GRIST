@@ -18964,11 +18964,22 @@ async function anxEtatPret(){
   throw new Error("l'état n'a pas pu être chargé");
 }
 /* état PDF de MEC 2023 ou PAPRIPACT, produit par l'état (mêmes filtres, tris et présentation) */
+/* PAPRIPACT : identifiants des lignes du millésime choisi (null = pas de filtre d'année) */
+async function papIdsAnnee(){
+  const an=S.prog&&S.prog.an;
+  if(!an) return null;
+  const T=await anxTable(anxNomTable("pap"));
+  const colM=anxColMillesime(T);
+  if(!colM) return null;
+  const D=T.data[colM]||[];
+  return T.data.id.filter((id,i)=>{ const v=D[i]; const l=Array.isArray(v)?(v[0]==="L"?v.slice(1):v):[v]; return l.some(x=>String(x||"").indexOf(an)>=0); });
+}
 async function anxImprimer(fam){
   const w=await anxEtatPret();
   if(!w.htmlAnnexeConsole) throw new Error("état trop ancien");
   const f=anxFiltres();
-  const html=w.htmlAnnexeConsole(fam,f.g,f.sp);
+  const idsAn=fam==="pap" ? await papIdsAnnee() : null;
+  const html=w.htmlAnnexeConsole(fam,f.g,f.sp,idsAn,idsAn?"Millésime PAPRIPACT "+S.prog.an:"");
   if(!html) throw new Error("rien à imprimer");
   const fr=document.createElement("iframe");
   fr.style.cssText="position:fixed;left:-12000px;top:0;width:800px;height:1120px;border:0;";
@@ -19557,7 +19568,11 @@ async function revueImprimer(id){
       const mi=(MENUS["m-millesime"]&&MENUS["m-millesime"].sel)||[];
       if(mi.length){ o.millesimes=mi.slice(); o.mention="Millésime : "+mi.join(", "); }
     }
-    if(id==="pap") o.table=anxNomTable("pap");
+    if(id==="pap"){
+      o.table=anxNomTable("pap");
+      const idsAn=await papIdsAnnee();
+      if(idsAn){ o.idsAnnee=idsAn; o.mention="Millésime PAPRIPACT "+S.prog.an; }
+    }
     const w=await revuePrete();
     const n=await w.revueConsole(id,o);
     toast("Revue "+titre+" créée ("+n+" page"+(n>1?"s":"")+")");
@@ -30941,7 +30956,7 @@ window.collaborateursGroupement = grp => {
 };
 /* Pour la console : état PDF des seules lignes MEC 2023 ou PAPRIPACT, avec les filtres,
    les tris et la présentation de l'état (document complet, prêt à imprimer). */
-window.htmlAnnexeConsole = (famille, groupements, sponsors) => {
+window.htmlAnnexeConsole = (famille, groupements, sponsors, idsAnnee, mentionAnnee) => {
   if (!D.pretes) return null;
   const g = groupements || [], sp = sponsors || [];
   let e, enSponsor = false;
@@ -30954,7 +30969,9 @@ window.htmlAnnexeConsole = (famille, groupements, sponsors) => {
   if (!e) return null;
   const avecGrp = p => Object.assign({}, p.a, { groupement: p.grpAff || p.a.groupement || "" });
   const brut = famille === "mec" ? e.mec : e.papripact;
-  const lignes = enSponsor ? brut.map(avecGrp) : brut;
+  const garderAn = idsAnnee ? new Set(idsAnnee) : null;
+  const brutAn = garderAn ? brut.filter(x => garderAn.has(x.a ? x.a.id : x.id)) : brut;
+  const lignes = enSponsor ? brutAn.map(avecGrp) : brutAn;
   const nom = famille === "mec" ? "MEC 2023" : "PAPRIPACT";
   const corps = annexesHtml(famille === "mec" ? lignes : [], famille === "mec" ? [] : lignes, enSponsor || e.tous)
     .replace('<div class="titre-partie">Annexes</div>', "");
@@ -30964,7 +30981,7 @@ window.htmlAnnexeConsole = (famille, groupements, sponsors) => {
     + "<style>@page{size:A4 portrait;margin:14mm 12mm}@page{@bottom-right{content:counter(page) ' / ' counter(pages);font-family:Tahoma,Verdana,sans-serif;font-size:8pt;color:#6f6862}}.annexes{break-before:auto!important;page-break-before:auto!important}"
     + ".entete-impression{display:flex!important}body{background:#fff}#contenu td,#contenu td *{font-weight:normal!important}#contenu td .pastille,#contenu td .etat-txt,#contenu td .prio-e{font-weight:bold!important}</style></head><body><div id=\"contenu\" class=\"contenu\">"
     + '<div class="entete-impression">' + LOGO_HTML + '<div class="txt-ent"><div class="t">' + nom + " — " + echapper(e.titre)
-    + '</div><div class="d">Édité le ' + date + " · " + lignes.length + " ligne" + (lignes.length > 1 ? "s" : "") + "</div></div></div>"
+    + '</div><div class="d">Édité le ' + date + (mentionAnnee ? " · " + echapper(mentionAnnee) : "") + " · " + lignes.length + " ligne" + (lignes.length > 1 ? "s" : "") + "</div></div></div>"
     + (corps || '<div class="vide-etat">Aucune ligne ' + nom + " pour cette sélection.</div>") + "</div></body></html>";
 };
 /* Pour la console : identifiants des lignes MEC 2023 et PAPRIPACT rattachées aux groupements
@@ -35860,9 +35877,11 @@ async function jeuPAP(table, o){
         cSt = col("Statut"), cAv = col("Avancement"), cObs = col("Observation_Porteur", "Observation porteur"),
         cServ = col("Service_Porteur", "Service porteur"), cGrp = col("Groupement_Pilote", "Groupement pilote");
   const ids = o && o.ids ? new Set(o.ids) : null;
+  const idsAn = o && o.idsAnnee ? new Set(o.idsAnnee) : null;
   const lignes = [];
   lignesBrutes.forEach(l => {
     if(ids && !ids.has(l.id)) return;
+    if(idsAn && !idsAn.has(l.id)) return;
     if(!ids && o && o.groupements && o.groupements.length && !correspond(txt(l[cGrp]), o.groupements)) return;
     const av = avancementPAP(cAv ? l[cAv] : null);
     const brutAv = cAv ? l[cAv] : null;
