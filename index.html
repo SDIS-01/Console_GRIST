@@ -19120,6 +19120,52 @@ async function anxExporter(T,sec,idx,titre,fsImpose,nomFichier,perso){
   toast("Fichier Excel généré : "+idx.length+" ligne"+(idx.length>1?"s":""));
 }
 
+/* Export Excel MEC 2023 au format de l'extraction de référence (MEC_2023.ods) :
+   Grpt | Libellé | Préconisations | Statut | Avct | Commentaires ; lignes affichées
+   à l'écran, sans les interrompues, rangées par catégorie puis avancement. */
+async function mecExportModele(T,fs,idx){
+  await anxChargerExcelJs();
+  const f=r=>fs.find(x=>x.role===r), fId=f("id"), fSt=f("statut"), fAv=f("avct"), fCom=f("comm");
+  const fCat=fs.find(x=>/recommandation_rappel|reccomandation_rappel/i.test(x.colId)) || fs.find(x=>x.label==="Recommandation / Rappel");
+  const fGrp=fs.find(x=>/^groupement$/i.test(x.colId)) || fs.find(x=>x.label==="Groupement");
+  const tx=(fx,i)=>fx?anxTexte(T,fx,i):"";
+  const rangCat=v=>{ const s=String(v).toLowerCase(); return /principal/.test(s)?0:/majeur/.test(s)?1:/rappel/.test(s)?2:3; };
+  const lignes=idx.filter(i=>!/interromp|abandon|suspend/i.test(tx(fSt,i))).map(i=>({i, cat:tx(fCat,i), av:fAv?anxPourcent(T,fAv,i):null}))
+    .sort((a,b)=>rangCat(a.cat)-rangCat(b.cat) || (a.av??-1)-(b.av??-1) || tx(fId,a.i).localeCompare(tx(fId,b.i),"fr",{numeric:true}));
+  const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet("Extract_MEC 2023",{
+    pageSetup:{paperSize:9,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.7,right:0.7,top:0.75,bottom:0.75,header:0.3,footer:0.3}}});
+  ws.pageSetup.printTitlesRow="1:1";
+  ws.columns=[{width:9.04},{width:51},{width:20.45},{width:14},{width:8.06},{width:67.89}];
+  const police={name:"Tahoma",size:11};
+  const bord={style:"thin",color:{argb:"FFBFBFBF"}};
+  const tete=ws.addRow(["Grpt","Libellé","Préconisations","Statut","Avct","Commentaires"]);
+  tete.height=13.8;
+  tete.eachCell(c=>{ c.font=Object.assign({},police,{bold:true,color:{argb:"FFFFFFFF"}}); c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF8C8070"}};
+    c.alignment={horizontal:"center",vertical:"middle"}; c.border={top:bord,left:bord,right:bord,bottom:{style:"thin",color:{argb:"FFB8C2CC"}}}; });
+  const fond=a=>a==null?null:a>=76?"FF98FD90":a>=26?"FFFEF47A":a>=1?"FFFECC81":"FFFD8182";
+  lignes.forEach(l=>{
+    const st=tx(fSt,l.i).replace(/^[0-9]\s*-\s*/,"");
+    const r=ws.addRow([tx(fGrp,l.i), tx(fId,l.i), l.cat, st, l.av==null?null:l.av/100, tx(fCom,l.i)]);
+    r.eachCell({includeEmpty:true},(c,n)=>{
+      c.font=police; c.border={top:bord,left:bord,right:bord,bottom:bord};
+      c.alignment={vertical:"middle",horizontal:(n===2||n===6)?"left":"center",wrapText:n!==1};
+    });
+    const ca=r.getCell(5); ca.numFmt="0\\ %";
+    if(fond(l.av)) ca.fill={type:"pattern",pattern:"solid",fgColor:{argb:fond(l.av)}};
+    /* hauteur : environ 14 pt par ligne de texte renvoyée */
+    const nl=(t,larg)=>String(t||"").split("\n").reduce((s,p)=>s+Math.max(1,Math.ceil(p.length/larg)),0);
+    r.height=Math.max(29.85,14.15*Math.max(nl(tx(fId,l.i),48),nl(tx(fCom,l.i),64),nl(l.cat,18)));
+  });
+  ws.autoFilter={from:"A1",to:"F"+Math.max(1,lignes.length+1)};
+  const buf=await wb.xlsx.writeBuffer();
+  const url=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  const a=document.createElement("a"); a.href=url;
+  const ctx=anxFiltres(), suffixe=ctx.g.concat(ctx.sp).join("_");
+  a.download=("MEC_2023"+(suffixe?"_"+suffixe:"")).replace(/[^\w\-]+/g,"_")+"_"+new Date().toISOString().slice(0,10)+".xlsx";
+  a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  toast("Fichier Excel MEC 2023 généré : "+lignes.length+" ligne"+(lignes.length>1?"s":""));
+}
+
 /* choix de la vue Grist lue (administrateur) */
 async function anxChoisirVue(T){
   if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
@@ -19178,7 +19224,7 @@ async function rendreAnnexes(){
     const r100=$("#anx-r100"); if(r100) r100.onclick=()=>{ F.sans100=true; redessiner(); };
     z.querySelectorAll("[data-f100]").forEach(b=>b.onclick=()=>{ F.sans100=false; redessiner(); });
     const fz=$("#anx-fz"); if(fz) fz.onclick=()=>{ F.val={}; F.tri=null; F.sans100=false; redessiner(); };
-    const bx=$("#anx-xl"); if(bx) bx.onclick=()=>anxExporter(cur.T,cur.sec,cur.idx,ANX_FAMILLES[f].titre).catch(e=>toast("Export impossible : "+e.message,true));
+    const bx=$("#anx-xl"); if(bx) bx.onclick=()=>(f==="mec" ? mecExportModele(cur.T,cur.fs,cur.idx) : anxExporter(cur.T,cur.sec,cur.idx,ANX_FAMILLES[f].titre)).catch(e=>toast("Export impossible : "+e.message,true));
     const bp=$("#anx-pdf"); if(bp) bp.onclick=()=>revueImprimer(f);
     const be=$("#anx-etat"); if(be) be.onclick=()=>{ toast("Préparation de l'état "+ANX_FAMILLES[f].titre+"…"); anxImprimer(f).catch(e=>toast("État PDF impossible : "+e.message,true)); };
   }catch(e){
