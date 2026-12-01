@@ -4504,6 +4504,7 @@ function progAnnees(){
     anneesCol(r,colMilPEPS()).forEach(a=>ans.add(a));
     anneesCol(r,colMilAV()).forEach(a=>ans.add(a));
   });
+  if(typeof ANX!=="undefined" && ANX.annees) ANX.annees.forEach(a=>ans.add(a));
   return [...ans].sort();
 }
 /* menu masqué Millésimes P2A : les P2A de l'année choisie (vide pour « Tout ») */
@@ -17508,7 +17509,7 @@ function vueInitiale(){
 function rendreApp(){
   /* onglet P2A : seule l'année compte, le choix PEPS / AV est masqué */
   const fpg=document.getElementById("f-prog");
-  if(fpg) fpg.classList.toggle("en-p2a", APP.vue==="portefeuille" && APP.sous==="p2a");
+  if(fpg) fpg.classList.toggle("en-p2a", APP.vue==="portefeuille" && (APP.sous==="p2a" || APP.sous==="annexes"));
   if(enMobile()) return;
   const b=document.body;
   ["portefeuille","travail","fiche","revues","monpf","documents"].forEach(v=>b.classList.toggle("app-"+v,APP.vue===v));
@@ -18881,10 +18882,28 @@ function anxTableHtml(T,sec,idx,fam){
 /* filtre par défaut : les lignes à 100 % d'avancement sont masquées (pastille retirable) */
 ANX.fc={mec:{val:{},tri:null,sans100:true}, pap:{val:{},tri:null,sans100:true}};
 function anxFiltresCol(fam){ return ANX.fc[fam]; }
+/* colonne de millésime d'une table annexe (PAPRIPACT : Millesime_PAPRIPACT) ; mémorise ses années */
+function anxColMillesime(T){
+  if(!T||!T.data) return "";
+  const k=["Millesime_PAPRIPACT","Millésime_PAPRIPACT","Millesime","Millésime"].find(x=>x in T.data)||"";
+  if(k){
+    ANX.annees=ANX.annees||new Set();
+    (T.data[k]||[]).forEach(v=>(Array.isArray(v)?v:[v]).forEach(x=>(String(x||"").match(/\d{4}/g)||[]).forEach(a=>ANX.annees.add(a))));
+  }
+  return k;
+}
 function anxAppliquerCol(T,fs,idx,fam,sauf){
   const F=anxFiltresCol(fam);
   let r=idx;
   if(F.sans100){ const fa=fs.find(x=>x.role==="avct"); if(fa) r=r.filter(i=>{ const n=anxPourcent(T,fa,i); return n===null || n<100; }); }
+  /* PAPRIPACT : année du filtre Programme, d'après la colonne Millesime_PAPRIPACT */
+  if(fam==="pap"){
+    const colM=anxColMillesime(T), an=S.prog&&S.prog.an;
+    if(colM && an){
+      const D=T.data[colM]||[];
+      r=r.filter(i=>{ const v=D[i]; const l=Array.isArray(v)?(v[0]==="L"?v.slice(1):v):[v]; return l.some(x=>String(x||"").indexOf(an)>=0); });
+    }
+  }
   /* mot clé de la console : cherché dans toutes les colonnes affichées */
   const qk=plierTexte((document.getElementById("q")||{}).value||"").trim();
   if(qk) r=r.filter(i=>fs.some(f=>plierTexte(anxTexte(T,f,i)).includes(qk)));
@@ -19123,7 +19142,8 @@ async function rendreAnnexes(){
     const f=ANX.onglet, cur=L[f], T=parFam[f], F=anxFiltresCol(f);
     const qa=rqTexte();
     const info=(ids ? "lignes rattachées aux filtres de la console" : "toutes les lignes · filtrez un groupement ou un sponsor pour restreindre")+
-      (qa?" · mot clé « "+esc(qa)+" »":"");
+      (qa?" · mot clé « "+esc(qa)+" »":"")+
+      (f==="pap" && T && !T.erreur && anxColMillesime(T) ? " · millésime "+(S.prog.an?"PAPRIPACT "+esc(S.prog.an):"toutes années") : "");
     const pastilles=cur ? Object.keys(F.val).filter(k=>F.val[k]&&F.val[k].length).map(k=>{
       const fc=cur.fs.find(x=>x.colId===k); const v=F.val[k];
       return '<span class="anx-fc">'+esc((fc?fc.label:k)+" : "+(v.length>2?v.slice(0,2).join(", ")+" +"+(v.length-2):v.join(", ")))+'<button type="button" data-fx="'+esc(k)+'" title="Retirer">✕</button></span>'; }) : [];
