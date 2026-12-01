@@ -36189,7 +36189,7 @@ window.revueHtmlAnnexe = async (id, o) => {
   const fr1 = n => n.toFixed(1).replace(".", ",");
   let lignes = [], titre, sousTitre, unite, uniteP, colCode = false, colEch = false, libLigne, libPorteur, libGrp, libCom;
   if(id === "mec"){
-    titre = "MEC 2023"; unite = "préconisation"; uniteP = "préconisations"; colCode = true;
+    titre = "MEC 2023"; unite = "préconisation"; uniteP = "préconisations"; colCode = false;
     libLigne = "Préconisation"; libPorteur = "Porteur"; libGrp = "Grpt"; libCom = "Commentaire";
     sousTitre = "Suivi des préconisations de la mission d'évaluation et de contrôle";
     const frac = detecteFraction(recMEC, cfg.mecAvancement);
@@ -36243,7 +36243,7 @@ window.revueHtmlAnnexe = async (id, o) => {
   const nbCol = 6 + (colCode ? 1 : 0) + (colEch ? 1 : 0) + 1;
   const tete = '<tr class="ra-th"><th>Cat.</th>' + (colCode ? '<th>Code</th>' : '') + '<th>' + libLigne + '</th><th>' + libPorteur + '</th><th>' + libGrp + '</th>' +
     (colEch ? '<th>Échéance</th>' : '') + '<th>Statut</th><th>Avancement</th><th>' + libCom + '</th></tr>';
-  const cols = '<colgroup><col style="width:4.5%">' + (colCode ? '<col style="width:6%">' : '') + '<col style="width:' + (colCode ? 27 : 26) + '%"><col style="width:10%"><col style="width:6%">' +
+  const cols = '<colgroup><col style="width:4.5%">' + (colCode ? '<col style="width:6%">' : '') + '<col style="width:' + (colCode ? 27 : (colEch ? 26 : 31)) + '%"><col style="width:10%"><col style="width:6%">' +
     (colEch ? '<col style="width:7%">' : '') + '<col style="width:7.5%"><col style="width:9.5%"><col></colgroup>';
   const ligne = l => '<tr class="ra-l"><td>' + badge(l.categorie) + '</td>' + (colCode ? '<td class="ra-code">' + E(l.code || "—") + '</td>' : '') +
     '<td class="ra-lib">' + E(l.libelle || "(sans libellé)") + '</td><td>' + (l.porteur ? E(l.porteur) : '<span class="ra-vide">—</span>') + '</td>' +
