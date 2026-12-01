@@ -18313,6 +18313,8 @@ function fermerRevues(){
   const z=$("#zone-revues"); if(z) z.innerHTML="";
 }
 
+/* date de la version livrée (à mettre à jour à chaque livraison) */
+const CONSOLE_VERSION="01/12/2026 · 18 h 00";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -18334,7 +18336,7 @@ function menuEditionsHtml(){
       ? it("","ctrl-nature","🔒 Contrôle Nature / millésimes ("+incoherencesNature().length+")","mot de passe") : '')+
     (typeof hmNbSansProjet==="function" && hmNbSansProjet()
       ? it("","corr-hm","🔒 Compléter l'historique sans projet ("+hmNbSansProjet()+")","mot de passe") : '')+
-    '<div class="ed-version">Version du 09/11/2026 · 14 h 55</div>';
+    '<div class="ed-version">Version du '+CONSOLE_VERSION+'</div>';
   return h;
 }
 async function lancerEdition(id){
