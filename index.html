@@ -17715,8 +17715,8 @@ function rendreKpi(ps, detail){
   const sous=t=>'<small class="kpi-sous">'+t+'</small>';
   $("#kpi-app").innerHTML=
     (c.colMillesime
-      ? '<div><b>'+peps.length+'</b><span>projets inscrits au PEPS '+an+'</span>'+sous(nPepsT+' terminé'+(nPepsT>1?'s':'')+' en '+an)+'</div>'+
-        '<div><b>'+av.length+'</b><span>actions (hors PEPS) '+an+'</span>'+sous(nAvT+' terminée'+(nAvT>1?'s':'')+' en '+an)+'</div>'+
+      ? '<div><b>'+peps.length+'</b><span>projets inscrits au PEPS '+an+'</span>'+sous(nPepsT+' clôturé'+(nPepsT>1?'s':'')+' en '+an)+'</div>'+
+        '<div><b>'+av.length+'</b><span>actions (hors PEPS) '+an+'</span>'+sous(nAvT+' clôturée'+(nAvT>1?'s':'')+' en '+an)+'</div>'+
         ''
       : '<div><b>'+ps.length+'</b><span>projets + actions en cours</span></div>')+
     (detail ? '<div><b>'+detail.actions+'</b><span>actions MEO</span></div><div><b>'+detail.taches+'</b><span>tâches</span></div>' : '');
@@ -18314,7 +18314,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="01/12/2026 · 18 h 00";
+const CONSOLE_VERSION="01/12/2026 · 18 h 05";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
