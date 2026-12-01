@@ -1592,6 +1592,7 @@ body.mob .notes-liste{display:flex;flex-direction:column;gap:10px;}
 .bdg-poignee{position:absolute;top:0;right:-4px;width:8px;height:100%;cursor:col-resize;z-index:2;user-select:none;}
 .bdg-poignee:hover,body.bdg-redim .bdg-poignee{background:rgba(0,35,149,.25);}
 body.bdg-redim{cursor:col-resize;user-select:none;}
+.rv-menu-t{font-size:11.5px;color:var(--gris);padding:4px 10px 2px;}
 .bdg-menu{position:fixed;z-index:9999;background:#fff;border:1px solid var(--trait);border-radius:6px;
   box-shadow:0 6px 18px rgba(12,18,32,.14);padding:4px;display:flex;flex-direction:column;min-width:170px;}
 .bdg-menu button{border:0;background:none;text-align:left;padding:7px 10px;font-size:13px;border-radius:4px;cursor:pointer;}
@@ -22217,6 +22218,210 @@ function p2aLignes(ps,mil){
   });
   return out;
 }
+/* =======================================================================
+   Revue P2A (PDF imprimé depuis le navigateur) : synthèse AV / MEO / PEPS
+   sans MEO, puis détail regroupé par groupement ou par sponsor CODIR.
+   Périmètre : tout le document (archives comprises), millésime de l'année.
+   ======================================================================= */
+function rvNombre(n,dec){ return (dec==null?n:n.toFixed(dec)).toString().replace(".",","); }
+function rvMoy(l){
+  const c=S.cfg, v=l.filter(x=>!interrompu(x)).map(x=>pct(x[c.colAvancement])).filter(a=>a!=null);
+  return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null;
+}
+function rvComptes(l){ const n={termine:0,encours:0,afaire:0,interrompu:0}; l.forEach(x=>{ n[etatDe(x)]++; }); return n; }
+const RV_ETATS=[["termine","Terminé","#5E8C31"],["encours","En cours","#D99A00"],["afaire","À engager","#C0504D"],["interrompu","Interrompu","#595959"]];
+function rvBarreEtats(n,cls){
+  const tot=RV_ETATS.reduce((s,e)=>s+n[e[0]],0);
+  if(!tot) return '<div class="'+cls+'"></div>';
+  return '<div class="'+cls+'">'+RV_ETATS.filter(e=>n[e[0]]).map(e=>'<i style="flex:'+n[e[0]]+';background:'+e[2]+'"></i>').join("")+'</div>';
+}
+function rvCode(r){
+  const c=S.cfg;
+  return codeNorm(lire(c.tblMain,r,c.colProjKey)) || codeNorm(lire(c.tblMain,r,c.colLibelle));
+}
+function rvIntitule(r){
+  const c=S.cfg, lib=lire(c.tblMain,r,c.colLibelle)||"";
+  const m=lib.match(/^\s*(\d{4})\s*_\s*(\d{1,3})\s*_\s*([A-Za-z]{1,4})(?!\p{L})[\s_:\-]+(.+)$/u);
+  return (m?m[4]:lib).trim()||"(sans libellé)";
+}
+/* dernier commentaire daté : « jj/mm/aaaa · Auteur — texte (+n antérieurs) » */
+function rvDernierCom(r){
+  const c=S.cfg, t=c.colCommentaire?txt(r[c.colCommentaire]).trim():"";
+  if(!t) return "";
+  const morceaux=t.split(/\n(?=\s*\d{2}\/\d{2}\/\d{4}\s*—)/).map(x=>x.trim()).filter(Boolean);
+  const dates=morceaux.map(x=>{ const m=x.match(/^(\d{2})\/(\d{2})\/(\d{4})\s*—\s*/); return m?{m, k:m[3]+m[2]+m[1], x}:null; });
+  const dat=dates.filter(Boolean);
+  const coupe=s=>s.length>280?s.slice(0,277).replace(/\s+\S*$/,"")+"…":s;
+  if(!dat.length) return '<span>'+esc(coupe(t.replace(/\s+/g," ")))+'</span>';
+  dat.sort((a,b)=>b.k.localeCompare(a.k));
+  const d=dat[0], reste=d.x.slice(d.m[0].length);
+  const ma=reste.match(/^([^:\n]{1,40}?)\s*:\s*([\s\S]*)$/);
+  const auteur=ma?ma[1].trim():"", texte=(ma?ma[2]:reste).replace(/\s+/g," ").trim();
+  const n=morceaux.length-1;
+  return '<b>'+d.m[1]+'/'+d.m[2]+'/'+d.m[3]+(auteur?' · '+esc(auteur):'')+'</b> — '+esc(coupe(texte))+
+    (n>0?' <span class="rv-ant">(+'+n+' antérieur'+(n>1?'s':'')+')</span>':'');
+}
+function rvPrio(r,p){
+  const c=S.cfg, v=(lire(c.tblMain,r,c.colPriorite)||(p?lire(c.tblMain,p,c.colPriorite):"")).trim();
+  if(!v) return '<span class="rv-vide">—</span>';
+  const cl=/^P1/i.test(v)?"p1":/^P2/i.test(v)?"p2":/^P3/i.test(v)?"p3":"pa";
+  return '<span class="rv-prio '+cl+'">'+esc(/poursuite/i.test(v)?"Pours.":v)+'</span>';
+}
+function rvStatut(r){
+  const e=RV_ETATS.find(x=>x[0]===etatDe(r));
+  return '<span class="rv-st" style="color:'+e[2]+';border-color:'+e[2]+'">'+e[1]+'</span>';
+}
+function rvAvct(r){
+  const a=pct(r[S.cfg.colAvancement]);
+  return '<div class="rv-av"><div class="rv-av-b"><i style="width:'+Math.max(0,Math.min(100,a||0))+'%;background:'+couleurAvctHex(a,interrompu(r))+'"></i></div><b>'+(a==null?"–":a+" %")+'</b></div>';
+}
+function couleurAvctHex(p,inter){
+  if(inter) return "#595959"; if(p==null) return "#c9d0da";
+  return p>=76?"#9BBB59":p>=26?"#FFCC00":p>=1?"#F79646":"#C0504D";
+}
+function rvLignes(){
+  const c=S.cfg, mil=p2aMillesimes();
+  const L=p2aLignes((S.data.main||[]).filter(estProjet),mil);
+  return L.map(l=>{
+    const type=l.estAction?"MEO":(natureDe(l.x)==="PEPS"?"PEPS":"AV");
+    const sp=(c.colSponsor?(lire(c.tblMain,l.x,c.colSponsor)||lire(c.tblMain,l.p,c.colSponsor)):"").trim();
+    return {x:l.x, p:l.p, type, sponsor:sp, groupement:(lire(c.tblMain,l.p,c.colGroupement)||"").trim()};
+  });
+}
+function revueP2AHtml(mode){
+  const c=S.cfg, an=progAnnee(), mil=p2aMillesimes();
+  const titreAn=mil.liste&&mil.liste.length===1 ? String(mil.liste[0]).replace(/_/g," ") : "P2A "+an;
+  const date=dateDuJourFR();
+  const R=rvLignes();
+  const av=R.filter(r=>r.type==="AV"), meo=R.filter(r=>r.type==="MEO"), peps=R.filter(r=>r.type==="PEPS");
+  const action=av.concat(meo);
+  const nbPepsMeo=new Set(meo.map(r=>r.p.id)).size;
+  const carte=(titre,sous,l,coul,fond)=>{
+    const n=rvComptes(l.map(r=>r.x)), m=rvMoy(l.map(r=>r.x));
+    return '<div class="rv-carte" style="border-top-color:'+coul+(fond?';background:'+fond:'')+'"><div class="rv-ct">'+titre+'</div><div class="rv-cs">'+sous+'</div>'+
+      '<div class="rv-cn"><b style="color:'+coul+'">'+l.length+'</b><span>avancement moyen<br><b>'+(m==null?"—":rvNombre(m,1)+" %")+'</b></span></div>'+
+      rvBarreEtats(n,"rv-cb")+'<div class="rv-ce">'+RV_ETATS.map(e=>'<div><b style="color:'+e[2]+'">'+n[e[0]]+'</b><span>'+e[1]+'</span></div>').join("")+'</div></div>';
+  };
+  /* sections */
+  const cleSec=r=>mode==="sponsor"?(r.sponsor||"Sans sponsor CODIR"):(r.groupement||"Sans groupement");
+  const secs=new Map();
+  R.forEach(r=>{ const k=cleSec(r); if(!secs.has(k)) secs.set(k,[]); secs.get(k).push(r); });
+  const clesSec=[...secs.keys()].sort((a,b)=>(/^Sans /.test(a)-/^Sans /.test(b))||a.localeCompare(b,"fr",{numeric:true,sensitivity:"base"}));
+  const cmpCode=(a,b)=>(!a)-(!b)||String(a).localeCompare(String(b),"fr",{numeric:true});
+  const entete='<tr class="rv-th"><th>Type</th><th>Code</th><th>Intitulé</th><th>Prio.</th><th>Porteur</th><th>Échéance</th><th>Statut</th><th>Avancement</th><th>Dernier commentaire</th></tr>';
+  let detail="";
+  clesSec.forEach(k=>{
+    const l=secs.get(k);
+    const nAV=l.filter(r=>r.type==="AV").length, nP=l.filter(r=>r.type==="PEPS").length+new Set(l.filter(r=>r.type==="MEO").map(r=>r.p.id)).size, nM=l.filter(r=>r.type==="MEO").length;
+    const resume=[nAV?nAV+" AV":"",nP?nP+" PEPS":"",nM?nM+" MEO":""].filter(Boolean).join(" · ");
+    const autres=[...new Set(l.map(r=>mode==="sponsor"?r.groupement:r.sponsor).filter(Boolean))];
+    const unique=autres.length===1 && l.every(r=>(mode==="sponsor"?r.groupement:r.sponsor)===autres[0]);
+    const libAutre=mode==="sponsor"?"Groupement":"Sponsor";
+    const m=rvMoy(l.map(r=>r.x)), n=rvComptes(l.map(r=>r.x));
+    const tete='<tr class="rv-sec"><td colspan="9"><div><span class="rv-sn">'+esc(mode==="sponsor"?"Sponsor : "+k:k)+'</span><span class="rv-sr">'+resume+'</span>'+rvBarreEtats(n,"rv-sb")+
+      (unique?'<span class="rv-sa">'+libAutre+' : '+esc(autres[0])+'</span>':'')+'<span class="rv-sm">Avct moyen <b>'+(m==null?"—":rvNombre(m,1)+" %")+'</b></span></div></td></tr>';
+    /* unités : lignes AV / PEPS sans MEO, et blocs PEPS + MEO */
+    const unites=[];
+    l.filter(r=>r.type!=="MEO").forEach(r=>unites.push({code:rvCode(r.x), lignes:[r]}));
+    const blocs=new Map();
+    l.filter(r=>r.type==="MEO").forEach(r=>{ if(!blocs.has(r.p.id)) blocs.set(r.p.id,{code:rvCode(r.p), p:r.p, lignes:[]}); blocs.get(r.p.id).lignes.push(r); });
+    blocs.forEach(b=>unites.push(b));
+    unites.sort((a,b)=>cmpCode(a.code,b.code));
+    const ligne=r=>{
+      const x=r.x, meoNum=r.type==="MEO"?(decouperLibelleAction(lire(c.tblMain,x,c.colActKey)||"").num||decouperLibelleAction(lire(c.tblMain,x,c.colLibelle)).num||"MEO"):"";
+      const lib=r.type==="MEO"?(decouperLibelleAction(lire(c.tblMain,x,c.colLibelle)).texte||lire(c.tblMain,x,c.colLibelle)):rvIntitule(x);
+      const e=Number(x[c.colEch])||null;
+      const autre=mode==="sponsor"?r.groupement:r.sponsor;
+      return '<tr class="rv-l"><td><span class="rv-type t-'+r.type.toLowerCase()+'">'+r.type+'</span></td>'+
+        '<td class="rv-code">'+(r.type==="MEO"?esc(meoNum):(rvCode(x)?esc(rvCode(x)):'<i>s. n°</i>'))+'</td>'+
+        '<td class="rv-lib">'+esc(lib)+'</td><td>'+rvPrio(x,r.type==="MEO"?r.p:null)+'</td>'+
+        '<td class="rv-por">'+esc(lire(c.tblMain,x,c.colPorteur)||"—")+(!unique&&autre?'<small>'+libAutre+' : '+esc(autre)+'</small>':'')+'</td>'+
+        '<td class="rv-ech">'+(e?dateVersFR(e):'<i>à définir</i>')+'</td><td>'+rvStatut(x)+'</td><td>'+rvAvct(x)+'</td><td class="rv-com">'+rvDernierCom(x)+'</td></tr>';
+    };
+    let corps="";
+    unites.forEach(u=>{
+      if(u.p){
+        const mm=rvMoy(u.lignes.map(r=>r.x));
+        corps+='<tr class="rv-bloc"><td><span class="rv-type t-peps">PEPS</span></td><td class="rv-code">'+esc(u.code||"s. n°")+'</td>'+
+          '<td colspan="5"><b>'+esc(rvIntitule(u.p))+'</b><span class="rv-dec"> · projet décliné en '+u.lignes.length+' MEO</span></td>'+
+          '<td colspan="2"><div class="rv-av"><div class="rv-av-b"><i style="width:'+Math.round(mm||0)+'%;background:'+couleurAvctHex(mm==null?null:Math.round(mm),false)+'"></i></div><b>moy. '+(mm==null?"—":rvNombre(mm,1)+" %")+'</b></div></td></tr>';
+        u.lignes.sort((a,b)=>String(lire(c.tblMain,a.x,c.colActKey)||lire(c.tblMain,a.x,c.colLibelle)).localeCompare(String(lire(c.tblMain,b.x,c.colActKey)||lire(c.tblMain,b.x,c.colLibelle)),"fr",{numeric:true}));
+        u.lignes.forEach(r=>{ corps+=ligne(r); });
+      } else corps+=ligne(u.lignes[0]);
+    });
+    detail+='<table class="rv-t"><colgroup><col style="width:5%"><col style="width:7%"><col style="width:21%"><col style="width:4.5%"><col style="width:10.5%"><col style="width:7.5%"><col style="width:7%"><col style="width:9.5%"><col style="width:28%"></colgroup>'+
+      '<thead>'+tete+entete+'</thead><tbody>'+corps+'</tbody></table>';
+  });
+  const pied=("SDIS de l'Ain · Revue du "+titreAn+" · édition du "+date).replace(/["\\]/g,"");
+  const css=`@page{size:A4 landscape;margin:11mm 10mm 13mm;@bottom-left{content:"${pied}";font:8pt Tahoma,Verdana,sans-serif;color:#7a7f8a}@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Tahoma,Verdana,sans-serif;color:#7a7f8a}}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:"Open Sans",Tahoma,Verdana,sans-serif;color:#1f2633;font-size:8.6pt;margin:0}
+.rv-h{display:flex;gap:14px;align-items:center;margin-bottom:8px}.rv-h img{height:46px}
+.rv-h h1{margin:0;font-size:19pt;color:#1f2a44}.rv-h .s{color:#5b6372;font-size:9pt;margin-top:2px}
+.rv-intro{border-left:4px solid #C0504D;background:#FBF3EE;padding:7px 12px;margin:6px 0 10px;font-size:9pt}
+.rv-cartes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.rv-carte{border:1px solid #e1e4ea;border-top:4px solid;border-radius:6px;padding:8px 10px}
+.rv-ct{font-weight:bold;font-size:11pt}.rv-cs{color:#6b7280;font-size:7.8pt}
+.rv-cn{display:flex;justify-content:space-between;align-items:flex-end}.rv-cn>b{font-size:22pt;line-height:1.1}
+.rv-cn span{text-align:right;color:#6b7280;font-size:7.8pt}.rv-cn span b{color:#1f2633;font-size:11pt}
+.rv-cb,.rv-sb{display:flex;height:5px;border-radius:3px;overflow:hidden;background:#eef0f4;margin:5px 0}.rv-cb i,.rv-sb i{display:block;height:100%}
+.rv-ce{display:flex;justify-content:space-around;text-align:center}.rv-ce b{display:block;font-size:12pt}.rv-ce span{font-size:7.3pt;color:#6b7280}
+h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8.6pt;margin-bottom:8px}
+.rv-t{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 12px}
+.rv-t thead{display:table-header-group}.rv-t tr{break-inside:avoid}
+.rv-sec td{padding:0}.rv-sec>td>div{display:flex;align-items:center;gap:10px;border:1px solid #e1e4ea;border-left:5px solid #C0504D;background:#f7f8fa;padding:5px 10px;margin-top:4px}
+.rv-sn{font-weight:bold;font-size:11.5pt}.rv-sr{border:1px solid #d5d9e1;background:#fff;border-radius:10px;padding:1px 8px;font-size:7.8pt;color:#4a5160}
+.rv-sb{width:90px;margin:0}.rv-sa{color:#4a5160}.rv-sm{margin-left:auto;color:#4a5160}
+.rv-th th{text-align:left;font-weight:normal;color:#6b7280;font-size:7.5pt;padding:4px 4px;border-bottom:1px solid #d5d9e1}
+.rv-t td{padding:5px 4px;border-bottom:1px solid #eceef2;vertical-align:top}
+.rv-lib{font-weight:600}.rv-code{color:#5b6372;font-size:7.8pt}.rv-code i,.rv-ech i,.rv-vide{color:#9aa1ad}
+.rv-por small{display:block;color:#8a909b;font-size:7pt}
+.rv-type{display:inline-block;color:#fff;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
+.t-av{background:#3D5A80}.t-peps{background:#E07B39}.t-meo{background:#7B5EA7}
+.rv-prio{display:inline-block;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
+.rv-prio.p1{background:#C0504D;color:#fff}.rv-prio.p2{background:#FFCC00;color:#4a3b00}.rv-prio.p3{background:#d7e3f4;color:#2c4a75}.rv-prio.pa{background:#eceef2;color:#4a5160}
+.rv-st{display:inline-block;border:1px solid;border-radius:10px;padding:0 6px;font-size:7.3pt;white-space:nowrap}
+.rv-av{display:flex;align-items:center;gap:6px}.rv-av-b{flex:1;height:6px;background:#eceef2;border-radius:3px;overflow:hidden}.rv-av-b i{display:block;height:100%}
+.rv-av b{font-size:8pt;white-space:nowrap}
+.rv-com{font-size:7.6pt;color:#3b4252}.rv-ant{color:#8a909b}
+.rv-bloc td{background:#F1ECF7;vertical-align:middle}.rv-dec{color:#6b5a8a;font-size:8pt}`;
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Revue '+esc(titreAn)+'</title><style>'+css+'</style></head><body>'+
+    '<div class="rv-h"><img src="'+IMG_LOGO_SDIS+'" alt=""><div><h1>Revue du '+esc(titreAn)+'</h1><div class="s">Programme annuel d\'actions · édition du '+date+' · '+
+      action.length+' action'+(action.length>1?'s':'')+' au P2A ('+av.length+' AV + '+meo.length+' MEO) · '+peps.length+' projet'+(peps.length>1?'s':'')+' PEPS sans MEO</div></div></div>'+
+    '<div class="rv-intro">Le '+esc(titreAn)+' se compose des <b>actions AV</b> et des <b>actions de mise en œuvre (MEO)</b> déclinées des projets PEPS. Le détail réunit, pour chaque '+
+      (mode==="sponsor"?'sponsor CODIR':'groupement')+', ses actions AV, ses projets PEPS et leurs MEO.</div>'+
+    '<div class="rv-cartes">'+carte(esc(titreAn),"AV + MEO, hors interrompus pour la moyenne",action,"#E07B39","#FFF8EC")+
+      carte("Actions AV","actions annuelles hors PEPS",av,"#3D5A80")+
+      carte("MEO","issues de "+nbPepsMeo+" projet"+(nbPepsMeo>1?"s":"")+" PEPS",meo,"#7B5EA7")+
+      carte("Projets PEPS sans MEO","MEO à décliner",peps,"#E07B39")+'</div>'+
+    '<h2>Détail par '+(mode==="sponsor"?'sponsor CODIR':'groupement')+'</h2><div class="rv-h2s">Actions AV, projets PEPS et leurs MEO réunis par '+(mode==="sponsor"?'sponsor CODIR':'groupement')+'</div>'+
+    (detail||'<p>Aucune inscription au '+esc(titreAn)+'.</p>')+'</body></html>';
+}
+function revueP2AImprimer(mode){
+  const html=revueP2AHtml(mode);
+  const fr=document.createElement("iframe");
+  fr.style.cssText="position:fixed;left:-14000px;top:0;width:1120px;height:800px;border:0;";
+  document.body.appendChild(fr);
+  fr.onload=()=>{ setTimeout(()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast("Impression impossible : "+e.message,true); }
+    setTimeout(()=>fr.remove(),60000); },250); };
+  fr.srcdoc=html;
+}
+/* choix du regroupement, sous le bouton */
+function revueP2AMenu(ancre){
+  document.querySelectorAll(".rv-menu").forEach(x=>x.remove());
+  const m=document.createElement("div");
+  m.className="bdg-menu rv-menu";
+  m.innerHTML='<div class="rv-menu-t">Revue P2A — regrouper par</div>'+
+    '<button type="button" data-rv="groupement">🏢 Groupement</button>'+
+    (S.cfg.colSponsor?'<button type="button" data-rv="sponsor">👤 Sponsor CODIR</button>':'');
+  document.body.appendChild(m);
+  const r=ancre.getBoundingClientRect();
+  m.style.top=(r.bottom+4)+"px";
+  m.style.left=Math.max(6,Math.min(r.left,window.innerWidth-m.offsetWidth-6))+"px";
+  m.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{ m.remove(); toast("Préparation de la revue P2A…"); try{ revueP2AImprimer(b.dataset.rv); }catch(e){ toast("Revue impossible : "+e.message,true); } });
+  setTimeout(()=>document.addEventListener("mousedown",function hors(e){ if(!m.contains(e.target)){ m.remove(); document.removeEventListener("mousedown",hors); } }),0);
+}
+
 function rendreP2A(){
   const z=$("#zone-p2a"); if(!z) return;
   const c=S.cfg;
@@ -22270,7 +22475,7 @@ function rendreP2A(){
       '<span class="et-lab" style="margin-left:14px">Regrouper par</span><select id="p2a-grp">'+
       [["groupement","Groupement"],["nature","Nature"]].map(([v,l])=>'<option value="'+v+'"'+(APP.p2a.grp===v?" selected":"")+'>'+l+'</option>').join("")+'</select>'+
       '<span class="fil-esp"></span>'+
-      '<button type="button" class="anx-pdf" id="p2a-revue" title="Revue PDF du P2A, toujours complète (seul le filtre Millésime P2A s\'applique)">📄 Revue P2A</button>'+
+      '<button type="button" class="anx-pdf" id="p2a-revue" title="Revue PDF du P2A de l\'année choisie, regroupée par groupement ou par sponsor CODIR">📄 Revue P2A ▾</button>'+
       '<button type="button" class="anx-xl" id="p2a-xl">⬇ Excel</button></div>'+
     '<div class="kpi-app p2a-kpi">'+kpi(L.length,"inscriptions")+kpi(n.termine,"terminées","#4E7D2A")+kpi(n.encours,"en cours","#A2551A")+
       kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen (actions AV et MEO)")+'</div>'+
@@ -22278,7 +22483,7 @@ function rendreP2A(){
       '<th>Porteur</th><th>Échéance</th><th>Avancement</th><th>Statut</th></tr></thead><tbody>'+corps+'</tbody></table></div>'
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
   $("#p2a-grp").onchange=e=>{ APP.p2a.grp=e.target.value; rendreP2A(); };
-  $("#p2a-revue").onclick=()=>revueImprimer("p2a");
+  $("#p2a-revue").onclick=e=>{ e.stopPropagation(); revueP2AMenu(e.currentTarget); };
   $("#p2a-xl").onclick=()=>{ toast("Préparation du fichier Excel…"); p2aExcel(L,mil).catch(er=>toast("Excel impossible : "+er.message,true)); };
   z.querySelectorAll("tr[data-p]").forEach(tr=>tr.onclick=()=>{
     const p=S.data.main.find(r=>r.id===Number(tr.dataset.p)); if(!p) return;
