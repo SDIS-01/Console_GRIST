@@ -22196,7 +22196,8 @@ function rendreP2A(){
   const etat=x=>etatDe(x);
   const n={termine:0,encours:0,afaire:0,interrompu:0};
   L.forEach(l=>{ n[etat(l.x)]=(n[etat(l.x)]||0)+1; });
-  const avs=L.map(l=>pct(l.x[c.colAvancement])).filter(v=>v!=null);
+  /* avancement moyen : actions AV et actions MEO seulement (pas les projets PEPS inscrits eux-mêmes) */
+  const avs=L.filter(l=>l.estAction || natureDe(l.x)==="AV").map(l=>pct(l.x[c.colAvancement])).filter(v=>v!=null);
   const moy=avs.length?Math.round(avs.reduce((a,b)=>a+b,0)/avs.length):null;
   const cleG=l=>APP.p2a.grp==="nature"?(natureDe(l.p)||"—"):(lire(c.tblMain,l.p,c.colGroupement)||"Sans groupement");
   const groupes=new Map();
@@ -22237,7 +22238,7 @@ function rendreP2A(){
       '<button type="button" class="anx-pdf" id="p2a-revue" title="Revue PDF du P2A, toujours complète (seul le filtre Millésime P2A s\'applique)">📄 Revue P2A</button>'+
       '<button type="button" class="anx-xl" id="p2a-xl">⬇ Excel</button></div>'+
     '<div class="kpi-app p2a-kpi">'+kpi(L.length,"inscriptions")+kpi(n.termine,"terminées","#4E7D2A")+kpi(n.encours,"en cours","#A2551A")+
-      kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen")+'</div>'+
+      kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen (actions AV et MEO)")+'</div>'+
     (L.length?'<div class="et-defil"><table class="app-table p2a-table"><thead><tr><th>Projet / action</th><th>Nature</th><th>Priorité</th><th>Groupement</th>'+
       '<th>Porteur</th><th>Échéance</th><th>Avancement</th><th>Statut</th></tr></thead><tbody>'+corps+'</tbody></table></div>'
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
