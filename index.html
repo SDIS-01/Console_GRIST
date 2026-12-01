@@ -113,6 +113,9 @@ body.panneau-replie .panneau>*{display:none;}
 .prog{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;font-size:12px;}
 .prog[hidden]{display:none!important;}
 .prog-lab{color:var(--gris);}
+.prog.en-p2a #prog-per{display:none;}
+.prog.en-p2a .prog-lab{font-size:0;}
+.prog.en-p2a .prog-lab::after{content:"Année";font-size:12px;}
 .prog select{border:1px solid var(--trait);border-radius:14px;padding:3px 8px;background:#fff;color:#3c4a6b;font-size:12px;}
 .prog.on select{background:#e8ecf7;border-color:#c5cfe8;font-weight:bold;}
 .parcours{color:#5b4a8a;font-size:12px;}
@@ -176,6 +179,8 @@ body.panneau-replie .panneau>*{display:none;}
 }
 .btn-raz:hover{background:var(--bleu-clair);}
 .btn-raz[hidden]{display:none;}
+.arch-band{display:flex;align-items:center;gap:6px;margin:0 0 8px;padding:6px 12px;background:#eef2f8;border:1px solid #c5cfe8;border-radius:6px;font-size:12.5px;color:#2c3a5e;}
+.arch-band .fil-lien{font-weight:bold;}
 .btn-raz.raz-actif{font-weight:bold;color:var(--bleu);}
 
 /* ---------- Historique des modifications ---------- */
@@ -2376,7 +2381,7 @@ tr.et-implique>td{background:#fffcf5}
         <div class="prog" id="f-prog" hidden>
           <span class="prog-lab">Programme</span>
           <select id="prog-per" title="Périmètre">
-            <option value="P2A">P2A</option><option value="PEPS">PEPS</option><option value="AV">AV</option><option value="Tout">Tout</option>
+            <option value="Tout">PEPS et AV</option><option value="PEPS">PEPS</option><option value="AV">AV</option>
           </select>
           <select id="prog-an" title="Année"></select>
         </div>
@@ -3481,13 +3486,39 @@ function estArchive(r){
   return /^(true|1|oui|vrai|x)$/i.test(txt(v).trim());
 }
 
+/* Pendant une recherche par mot clé, les projets archivés qui correspondent
+   sont inclus d'office (case « archivés » décochée) ; un bandeau permet de
+   les masquer. Le choix est oublié quand la recherche est vidée. */
+function archRechActive(){
+  const q=document.getElementById("q");
+  return !!(q && q.value.trim()) && S.archRech!==false;
+}
+/* projets archivés trouvés par la recherche, alors que la case est décochée */
+function archTrouves(){
+  const q=document.getElementById("q");
+  if(S.voirArchives || !q || !q.value.trim()) return 0;
+  const sv=S.archRech; S.archRech=true;
+  try{ return projetsFiltres().filter(estArchive).length; }catch(e){ return 0; } finally{ S.archRech=sv; }
+}
+function archBandeauHtml(){
+  const n=archTrouves();
+  if(!n) return "";
+  const vis=S.archRech!==false;
+  return '<div class="arch-band"><span>🗄 '+n+' projet'+(n>1?'s':'')+' archivé'+(n>1?'s':'')+' '+(vis?'trouvé'+(n>1?'s':'')+' aussi':'correspond'+(n>1?'ent':'')+' aussi à la recherche')+' —</span>'+
+    '<button type="button" class="fil-lien" data-arch="'+(vis?'0':'1')+'">'+(vis?'Masquer':'Afficher')+'</button></div>';
+}
+function archBrancher(racine){
+  (racine||document).querySelectorAll("[data-arch]").forEach(b=>b.onclick=e=>{
+    e.stopPropagation(); S.archRech=b.dataset.arch==="1"; rendreListe(); });
+}
+
 /* nombre de projets archivés, indépendamment des autres filtres */
 function nbArchives(){
   return S.data.main.filter(r=>estProjet(r) && estArchive(r)).length;
 }
 
 function projets(){
-  return S.data.main.filter(r=>estProjet(r) && (S.voirArchives || !estArchive(r))).sort((a,b)=>
+  return S.data.main.filter(r=>estProjet(r) && (S.voirArchives || archRechActive() || !estArchive(r))).sort((a,b)=>
     lire(S.cfg.tblMain,a,S.cfg.colLibelle).localeCompare(lire(S.cfg.tblMain,b,S.cfg.colLibelle),"fr"));
 }
 function actionsDe(p){
@@ -4440,7 +4471,7 @@ function anxFiltresActifs(){
    Le menu Millésimes P2A (masqué) est tenu à jour pour les chiffres-clés,
    l'onglet P2A et la revue.
    ----------------------------------------------------------------------- */
-S.prog=S.prog||{per:"P2A",an:"",init:false};
+S.prog=S.prog||{per:"Tout",an:"",init:false};
 function colMilPEPS(){ return ["Millesime_PEPS","Millésime_PEPS"].find(k=>infoCol(S.cfg.tblMain,k))||""; }
 function colMilAV(){ return ["Millesime_AV","Millésime_AV"].find(k=>infoCol(S.cfg.tblMain,k))||""; }
 function anneesCol(r,col){ return (col&&r) ? (String(lire(S.cfg.tblMain,r,col)||"").match(/\d{4}/g)||[]) : []; }
@@ -4451,10 +4482,11 @@ function progAuAV(p,an){
   if(k) return anneesCol(p,k).includes(an);
   return colMilPEPS() ? (progAuP2A(p,an) && !progAuPEPS(p,an)) : (natureDe(p)!=="PEPS" && progAuP2A(p,an));
 }
-function progAnnee(){ return (S.prog.per!=="Tout" && S.prog.an) ? S.prog.an : String(new Date().getFullYear()); }
+function progAnnee(){ return S.prog.an || String(new Date().getFullYear()); }
 function progDans(p){
   const pr=S.prog, an=pr.an;
-  if(pr.per==="Tout") return true;
+  if(pr.per==="__aucun") return true;            // usage interne (onglet P2A) : pas de filtre de programme
+  if(pr.per==="Tout"){ if(!an) return true; return progAuPEPS(p,an) || progAuAV(p,an); }
   if(!an){                                       // toutes années : au moins un millésime du périmètre
     if(pr.per==="PEPS"){ const k=colMilPEPS(); return k ? anneesCol(p,k).length>0 : natureDe(p)==="PEPS"; }
     if(pr.per==="AV"){ const k=colMilAV(); return k ? anneesCol(p,k).length>0 : natureDe(p)==="AV"; }
@@ -4464,7 +4496,7 @@ function progDans(p){
   if(pr.per==="AV")   return progAuAV(p,an);
   return progAuP2A(p,an);
 }
-function progParDefaut(){ return S.prog.per==="P2A" && S.prog.an===String(new Date().getFullYear()); }
+function progParDefaut(){ return S.prog.per==="Tout" && S.prog.an===String(new Date().getFullYear()); }
 function progAnnees(){
   const c=S.cfg, ans=new Set([String(new Date().getFullYear())]);
   (S.data.main||[]).forEach(r=>{
@@ -4477,7 +4509,7 @@ function progAnnees(){
 /* menu masqué Millésimes P2A : les P2A de l'année choisie (vide pour « Tout ») */
 function progSync(){
   const m=MENUS["m-millesime"];
-  m.sel=(S.prog.per!=="Tout" && S.prog.an) ? m.opts.map(o=>o[0]).filter(v=>String(v).indexOf(S.prog.an)>=0) : [];
+  m.sel=S.prog.an ? m.opts.map(o=>o[0]).filter(v=>String(v).indexOf(S.prog.an)>=0) : [];
   MENUS["m-nature"].sel=[];
 }
 function progRendre(){
@@ -4487,11 +4519,10 @@ function progRendre(){
   per.value=S.prog.per;
   an.innerHTML='<option value=""'+(S.prog.an===""?' selected':'')+'>Toutes années</option>'+
     progAnnees().map(a=>'<option'+(a===S.prog.an?' selected':'')+'>'+a+'</option>').join("");
-  an.disabled=S.prog.per==="Tout";
+  an.disabled=false;
   w.classList.toggle("on",!progParDefaut());
-  w.title={P2A:"Projets dont le projet ou une action est inscrit au P2A de l'année",
-           PEPS:"Projets inscrits au PEPS de l'année", AV:"Actions AV de l'année", Tout:"Sans filtre d'année"}[S.prog.per]+
-           (S.prog.per!=="Tout"&&!S.prog.an?" (toutes années)":"")||"";
+  w.title=({PEPS:"Projets au millésime PEPS de l'année", AV:"Actions AV au millésime AV de l'année",
+           Tout:"Projets PEPS et actions AV de l'année"}[S.prog.per]||"")+(!S.prog.an?" (toutes années)":"");
 }
 function progInit(){
   if(!S.prog.init){ S.prog.init=true; S.prog.an=String(new Date().getFullYear()); }
@@ -4628,11 +4659,11 @@ function filtresActifs(){
 }
 
 function reinitialiserFiltres(){
-  $("#q").value="";
+  $("#q").value=""; S.archRech=undefined;
   DATES_FILTRE.forEach(s=>$(s).value="");
   S.voirArchives=false;
   const cba=$("#f-archives"); if(cba) cba.checked=false;
-  S.prog.per="P2A"; S.prog.an=String(new Date().getFullYear());
+  S.prog.per="Tout"; S.prog.an=String(new Date().getFullYear());
   /* filtres des onglets de la fiche et de la navigation par mot clé */
   S.fActions={porteur:"",avct:"",du:"",au:""};
   S.fTaches={porteur:"",avct:"",du:"",au:""};
@@ -4663,13 +4694,14 @@ function rendreListe(){
   $("#btn-raz").hidden = false;
   $("#btn-raz").classList.toggle("raz-actif", filtresActifs());
   if(!liste.length){
-    el.innerHTML='<div class="vide"><b>Aucun projet</b>Modifiez la recherche ou les filtres.</div>';
+    el.innerHTML=archBandeauHtml()+'<div class="vide"><b>Aucun projet</b>Modifiez la recherche ou les filtres.</div>';
+    archBrancher(el);
     if(typeof rafraichirVueApp==="function") rafraichirVueApp();
     return;
   }
   const nlParProjet=new Map();
   nonLues().forEach(n=>nlParProjet.set(n.p.id,(nlParProjet.get(n.p.id)||0)+1));
-  el.innerHTML = liste.map(p=>{
+  el.innerHTML = archBandeauHtml() + liste.map(p=>{
     const a=pct(p[c.colAvancement]), i=interrompu(p);
     const nN=nlParProjet.get(p.id)||0;
     const nbA=actionsDe(p).length;
@@ -4682,6 +4714,7 @@ function rendreListe(){
       (nN?'<span class="notif-pt" title="'+nN+' notification'+(nN>1?"s":"")+' non lue'+(nN>1?"s":"")+'">'+nN+'</span>':'')+
       '</div>';
   }).join("");
+  archBrancher(el);
   el.querySelectorAll(".ligne-projet").forEach(d=>d.onclick=()=>{
     const pp=S.data.main.find(r=>r.id===Number(d.dataset.id));
     if(rqTexte()){ rqOuvrir(pp); return; }
@@ -17473,6 +17506,9 @@ function vueInitiale(){
 
 /* ---------- rendu général ---------- */
 function rendreApp(){
+  /* onglet P2A : seule l'année compte, le choix PEPS / AV est masqué */
+  const fpg=document.getElementById("f-prog");
+  if(fpg) fpg.classList.toggle("en-p2a", APP.vue==="portefeuille" && APP.sous==="p2a");
   if(enMobile()) return;
   const b=document.body;
   ["portefeuille","travail","fiche","revues","monpf","documents"].forEach(v=>b.classList.toggle("app-"+v,APP.vue===v));
@@ -17679,7 +17715,7 @@ function rendreKpi(ps, detail){
     (c.colMillesime
       ? '<div><b>'+peps.length+'</b><span>projets inscrits au PEPS '+an+'</span>'+sous(nPepsT+' terminé'+(nPepsT>1?'s':'')+' en '+an)+'</div>'+
         '<div><b>'+av.length+'</b><span>actions (hors PEPS) '+an+'</span>'+sous(nAvT+' terminée'+(nAvT>1?'s':'')+' en '+an)+'</div>'+
-        '<div><b>'+insT.length+'</b><span>inscriptions au P2A '+an+'</span>'+sous(nP2AT+' terminée'+(nP2AT>1?'s':'')+' en '+an)+'</div>'
+        ''
       : '<div><b>'+ps.length+'</b><span>projets + actions en cours</span></div>')+
     (detail ? '<div><b>'+detail.actions+'</b><span>actions MEO</span></div><div><b>'+detail.taches+'</b><span>tâches</span></div>' : '');
 }
@@ -17739,11 +17775,11 @@ function rendreListeApp(){
   const selRep=((MENUS["m-millesime"]||{}).sel||[]).map(String), anRep=progAnnee();
   const inscritRep=x=>millesimesDe(x).some(m=>selRep.length ? selRep.includes(String(m)) : String(m).indexOf(anRep)>=0);
   /* même ensemble que les chiffres-clés : archives comprises, sans les filtres État, Avancement, Échéance */
-  let baseRep=ps; try{ const sv={per:S.prog.per,an:S.prog.an}; S.prog.an=anRep; S.prog.per="P2A"; try{ baseRep=projetsHorsEtat(); }finally{ S.prog.per=sv.per; S.prog.an=sv.an; } }catch(e){}
+  let baseRep=ps;
+  baseRep=(S.data.main||[]).filter(estProjet);
   baseRep.forEach(p=>{
-    if(c.colMillesime){
-      const as=actionsDe(p).filter(inscritRep);
-      (as.length?as:(inscritRep(p)?[p]:[])).forEach(x=>{ rep[classe(pct(x[c.colAvancement]),interrompu(x))]++; });
+    if(colMilPEPS()||colMilAV()||c.colMillesime){
+      if(progAuPEPS(p,anRep)||progAuAV(p,anRep)) rep[classe(pct(p[c.colAvancement]),interrompu(p))]++;
     }else{
       rep[classe(pct(p[c.colAvancement]),interrompu(p))]++;
       actionsDe(p).forEach(a=>{ rep[classe(pct(a[c.colAvancement]),interrompu(a))]++; });
@@ -17816,14 +17852,14 @@ function rendreListeApp(){
   [...impliques.keys()].sort((a,b)=>cle.nom(a)<cle.nom(b)?-1:1).forEach(p=>{ corps+=blocProjet(p,impliques.get(p)); });
   const sponsorFiltre=(MENUS["m-sponsor"]||{sel:[]}).sel.length>0;
   const tot=rep.rouge+rep.orange+rep.vert+rep.gris;
-  $("#zone-liste").innerHTML=
+  $("#zone-liste").innerHTML=archBandeauHtml()+
     etBarreHtml([["","Aucun"],["porteur","Porteur"],["groupement","Groupement"]],
       '<button type="button" class="anx-pdf" id="et-pdf" title="État de tous les groupements (ou sponsors), limité aux filtres de la console">🖨 État PDF</button>'+
       '<button type="button" class="anx-xl" id="et-xl" title="Liste affichée : projets, actions MEO et tâches, dans l\'ordre de l\'écran">⬇ Excel</button>'+
       '<button type="button" class="anx-pdf" id="et-plus" title="Autres éditions du portefeuille">⋯</button>')+
     (tot ? '<div class="et-rep">'+[["rouge","#C0504D"],["orange","#F79646"],["vert","#9BBB59"],["gris","#9A948E"]].filter(([kk])=>rep[kk]).map(([kk,col])=>'<i style="flex:'+rep[kk]+';background:'+col+'"></i>').join("")+'</div>'+
       '<div class="et-leg">'+[["rouge","#C0504D","À engager"],["orange","#F79646","En cours"],["vert","#9BBB59","Terminé"],["gris","#9A948E","Interrompu"]].filter(([kk])=>rep[kk]).map(([kk,col,l])=>'<i style="background:'+col+'"></i>'+l+' : '+rep[kk]).join("")+
-      ' <span class="app-mut">('+(c.colMillesime?'projets et actions inscrits au '+(selRep.length?selRep.join(", "):'P2A '+anRep):'projets et actions')+')</span></div>' : '')+
+      ' <span class="app-mut">('+((colMilPEPS()||colMilAV()||c.colMillesime)?'projets PEPS et actions AV '+anRep:'projets et actions')+')</span></div>' : '')+
     ((liste.length||impliques.size) ? '<table class="app-table"><thead><tr>'+th("nom","Projet")+th("ins","Instances")+th("grp","Groupement")+th("por","Porteur")+
       th("pri","Priorité")+'<th>Statut</th>'+th("av","Avancement")+th("ech","Échéance")+'<th>Nature</th></tr></thead><tbody>'+corps+'</tbody></table>'
       : '<div class="app-vide">Aucun projet ne correspond aux filtres.</div>');
@@ -17834,6 +17870,7 @@ function rendreListeApp(){
     rendreListeApp();
   });
   etBrancherBarre(z,()=>rendreListeApp());
+  archBrancher(z);
   z.querySelectorAll("[data-chev]").forEach(sp=>sp.onclick=ev=>{ ev.stopPropagation(); const id=Number(sp.dataset.chev);
     if(E.ouverts.has(id)) E.ouverts.delete(id); else E.ouverts.add(id); rendreListeApp(); });
   z.querySelectorAll("tr[data-p]").forEach(tr=>tr.onclick=()=>{
@@ -22151,7 +22188,11 @@ function rendreP2A(){
   if(!c.colMillesime){ z.innerHTML='<div class="app-vide">Aucune colonne « Millésime P2A » n\'est paramétrée dans les réglages.</div>'; return; }
   /* les filtres de la console s'appliquent (groupement, porteur, état…), comme sur la Liste ;
      le filtre Millésime P2A choisit les millésimes */
-  const mil=p2aMillesimes(), ps=projetsFiltres(), L=p2aLignes(ps,mil);
+  /* les projets archivés inscrits au P2A comptent aussi : ils font partie du bilan de l'année */
+  const svArch=S.voirArchives; let ps;
+  const svPer=S.prog.per;
+  S.voirArchives=true; S.prog.per="__aucun"; try{ ps=projetsFiltres(); }finally{ S.voirArchives=svArch; S.prog.per=svPer; }
+  const mil=p2aMillesimes(), L=p2aLignes(ps,mil);
   const etat=x=>etatDe(x);
   const n={termine:0,encours:0,afaire:0,interrompu:0};
   L.forEach(l=>{ n[etat(l.x)]=(n[etat(l.x)]||0)+1; });
@@ -22665,7 +22706,7 @@ async function demarrer(){
   if(!S.cfg.tblMain){ rendreReglages(); $("#voile").classList.add("ouvert"); }
 }
 
-$("#q").oninput=rendreListe;
+$("#q").oninput=()=>{ if(!$("#q").value.trim()) S.archRech=undefined; rendreListe(); };
 DATES_FILTRE.forEach(s=>$(s).onchange=rendreListe);
 $("#f-archives").onchange=e=>{
   S.voirArchives=e.target.checked;
