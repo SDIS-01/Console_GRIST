@@ -1119,6 +1119,7 @@ span.pv-av{display:flex;align-items:center;gap:6px;font-size:12.5px;background:n
 .pv-carte{background:#fff;border:1px solid var(--trait);border-radius:8px;padding:7px 8px;margin-bottom:7px;font-size:13px;line-height:1.35;cursor:pointer}
 .pv-carte small{display:block;font-size:11.5px;color:var(--gris)}.pv-carte .pv-inst{color:#2A6F97}.pv-carte .pv-br{margin-top:5px}
 .pv-manque{border-color:#F0B35B;border-width:2px}
+.pv-carte .pv-projet{color:#3c4a6b;background:#f4f6fa;border-radius:4px;padding:2px 5px;margin:4px 0 2px}
 .pv-leg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gris);margin-top:12px;flex-wrap:wrap}
 .pv-manque-leg{display:inline-block;width:14px;height:10px;border:2px solid #F0B35B;border-radius:3px;margin-left:10px}
 .obj-trains{margin:4px 0 0;padding-left:18px;font-size:12.5px;}
@@ -18442,7 +18443,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="07/12/2026 · 13 h 00";
+const CONSOLE_VERSION="07/12/2026 · 13 h 10";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22677,7 +22678,8 @@ function p2aVueFrise(groupes,cles,an){
     h+='<div class="pv-fg">'+esc(k)+'</div>'+cases.map((cs,i)=>'<div class="pv-fc">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(({l,o})=>{
       const manque=o.obj&&(!o.ech||!o.inst);
       return '<div class="pv-carte'+(manque?' pv-manque':'')+'" data-p="'+l.p.id+'" data-a="'+l.x.id+'">'+p2aBadge(o.obj)+esc(o.lib)+
-        '<small>'+esc(rvCode(l.p)||lire(c.tblMain,l.p,c.colLibelle))+' · '+esc(o.porteur)+'</small>'+
+        '<small class="pv-projet">'+(rvCode(l.p)?'<b>'+esc(rvCode(l.p))+'</b> ':'')+esc(rvIntitule(l.p))+'</small>'+
+        '<small>'+esc(o.porteur)+'</small>'+
         (o.inst?'<small class="pv-inst">Instance : '+esc(o.inst)+'</small>':'')+
         (o.ech&&(i===1&&new Date(o.ech*1000).getUTCFullYear()<A||i===5)?'<small class="pv-alerte">'+dateVersFR(o.ech)+'</small>':'')+
         '<span class="pv-br"><i style="width:'+Math.max(0,Math.min(100,o.av||0))+'%;background:'+couleurAvctHex(o.av,o.inter)+'"></i></span></div>'; }).join("")+'</div>').join("");
