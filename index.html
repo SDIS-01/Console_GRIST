@@ -1122,6 +1122,7 @@ span.pv-av{display:flex;align-items:center;gap:6px;font-size:12.5px;background:n
 .pv-leg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gris);margin-top:12px;flex-wrap:wrap}
 .pv-manque-leg{display:inline-block;width:14px;height:10px;border:2px solid #F0B35B;border-radius:3px;margin-left:10px}
 .obj-trains{margin:4px 0 0;padding-left:18px;font-size:12.5px;}
+.fa-rappel{background:#E1F5EE;border:1px solid #9FE1CB;color:#085041;border-radius:6px;padding:7px 10px;font-size:12.5px;margin:4px 0 8px;}
 .btn-obj{margin-left:6px;background:#2A9D8F!important;border-color:#2A9D8F!important;}
 .btn{
   background:var(--bleu);color:#fff;border:none;border-radius:var(--rayon);
@@ -6754,7 +6755,8 @@ async function ajouterObjectif(p){
     toast("Ajoutez d'abord le choix « Objectif » dans la colonne "+c.colNature+" de "+t+".",true); return; }
   const an0=Number(progAnnee()), annees=[an0-1,an0,an0+1,an0+2].map(String);
   const r=await feuilleAjout({titre:"Nouvel objectif annuel", sous:lire(t,p,c.colLibelle), libelle:"Objectif de l'année",
-    axe:axeOK(), projet:p, porteur:{t:t,col:c.colPorteur}, porteurDefaut:c.colPorteur?lire(t,p,c.colPorteur):"",
+    axe:false, projet:p, porteur:{t:t,col:c.colPorteur}, porteurDefaut:c.colPorteur?lire(t,p,c.colPorteur):"",
+    rappel:"Ce formulaire enregistre un seul objectif. Pour en ajouter un autre, cliquez de nouveau sur « + Objectif annuel ».",
     annees, annee:String(an0), libelleFin:"Échéance de l'objectif (obligatoire)", trains:periodesActives()});
   if(!r) return;
   const an=r.annee||String(an0);
@@ -18440,7 +18442,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="07/12/2026 · 12 h 45";
+const CONSOLE_VERSION="07/12/2026 · 13 h 00";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23524,6 +23526,7 @@ function feuilleAjout(o){
     v.innerHTML='<div class="mb-feuille mb-form" style="max-width:520px;margin:auto;'+
       'border-radius:10px">'+
       '<h3>'+esc(o.titre)+'</h3>'+(o.sous?'<p class="sous">'+esc(o.sous)+'</p>':'')+
+      (o.rappel?'<div class="fa-rappel">ℹ️ '+esc(o.rappel)+'</div>':'')+
       (o.annees?'<label>Année du P2A</label><select id="fa-an">'+o.annees.map(a=>'<option'+(a===o.annee?' selected':'')+'>'+a+'</option>').join("")+'</select>':'')+
       '<label>'+esc(o.libelle)+'</label><textarea id="fa-lib"></textarea>'+
       (o.axe?'<label>Axe <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></label>'+
@@ -23545,7 +23548,7 @@ function feuilleAjout(o){
     if(o.porteurDefaut){ const ip=v.querySelector("#fa-nv-porteur"); if(ip && "value" in ip) ip.value=o.porteurDefaut; }
     const san=v.querySelector("#fa-an");
     const majTrains=()=>{ const st=v.querySelector("#fa-train"); if(!st) return; const l=trainsAnnee(san?san.value:o.annee);
-      st.innerHTML='<option value="">'+(l.length?'Aucun pour l\'instant':'Aucune instance pour cette année')+'</option>'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join(""); };
+      st.innerHTML='<option value="">'+(l.length?'Aucune pour l\'instant':'Aucune instance pour cette année')+'</option>'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join(""); };
     majTrains();
     if(san) san.onchange=majTrains;
     v.querySelector("#fa-ok").onclick=()=>{
