@@ -179,6 +179,8 @@ body.panneau-replie .panneau>*{display:none;}
 }
 .btn-raz:hover{background:var(--bleu-clair);}
 .btn-raz[hidden]{display:none;}
+.et-compteur{font-size:13px;color:#3c4a6b;margin:6px 2px 8px;}
+.et-compteur b{font-size:14.5px;color:var(--bleu);}
 .arch-band{display:flex;align-items:center;gap:6px;margin:0 0 8px;padding:6px 12px;background:#eef2f8;border:1px solid #c5cfe8;border-radius:6px;font-size:12.5px;color:#2c3a5e;}
 .arch-band .fil-lien{font-weight:bold;}
 .btn-raz.raz-actif{font-weight:bold;color:var(--bleu);}
@@ -1094,6 +1096,31 @@ tbody tr.ligne-com:hover{background:transparent;}
 .vide b{display:block;color:var(--encre);margin-bottom:5px;}
 
 /* ---------- Boutons ---------- */
+.pv-seg{display:inline-flex;margin-left:14px;border:1px solid var(--trait);border-radius:6px;overflow:hidden}
+.pv-seg button{border:0;background:#fff;padding:4px 10px;font-size:12px;cursor:pointer;color:#3c4a6b}.pv-seg button+button{border-left:1px solid var(--trait)}
+.pv-seg button.on{background:var(--bleu);color:#fff}
+.pv-zone{padding:4px 2px 20px}
+.pv-grp{font-weight:bold;font-size:14px;color:#3c4a6b;margin:16px 0 6px}.pv-grp small{font-weight:normal;color:var(--gris);margin-left:8px;font-size:12px}
+.pv-pj{background:#fff;border:1px solid var(--trait);border-radius:10px;margin-bottom:10px;overflow:hidden}
+.pv-ph{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#f4f6fa;cursor:pointer;font-size:14px}
+.pv-ph .pv-sm{margin-left:auto}
+.pv-ln{display:grid;grid-template-columns:46px minmax(0,1fr) 190px 96px 150px;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid #eceef2;font-size:14.5px;cursor:pointer}
+.pv-ln:hover,.pv-carte:hover{background:#f7f9fc}
+.pv-lib small{display:block;font-size:12px;color:var(--gris)}
+.pv-sm{font-size:12.5px;color:var(--gris)}.pv-warn{color:#B26B00;font-weight:bold}.pv-alerte{color:#C0392B;font-weight:bold}
+.pv-b{display:inline-block;font-size:11px;font-weight:bold;padding:1px 6px;border-radius:4px;margin-right:4px}
+.pv-obj{background:#E1F5EE;color:#085041}.pv-meo{background:#EEEDFE;color:#3C3489}.pv-peps{background:#FAECE7;color:#712B13}.pv-av{background:#E6F1FB;color:#0C447C}
+span.pv-av{display:flex;align-items:center;gap:6px;font-size:12.5px;background:none;color:inherit}
+.pv-br{display:block;flex:1;height:6px;background:#eceef2;border-radius:3px;overflow:hidden}.pv-br i{display:block;height:100%}
+.pv-frise{display:grid;grid-template-columns:90px repeat(6,minmax(0,1fr));gap:8px;align-items:start}
+.pv-fh{font-size:12.5px;color:var(--gris);font-weight:bold;padding:4px 2px;border-bottom:2px solid var(--trait)}
+.pv-fg{font-weight:bold;font-size:13.5px;color:#3c4a6b;padding-top:8px}
+.pv-fc{min-height:30px;padding-top:6px;border-top:1px dashed #e3e6ec}
+.pv-carte{background:#fff;border:1px solid var(--trait);border-radius:8px;padding:7px 8px;margin-bottom:7px;font-size:13px;line-height:1.35;cursor:pointer}
+.pv-carte small{display:block;font-size:11.5px;color:var(--gris)}.pv-carte .pv-inst{color:#2A6F97}.pv-carte .pv-br{margin-top:5px}
+.pv-manque{border-color:#F0B35B;border-width:2px}
+.pv-leg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gris);margin-top:12px;flex-wrap:wrap}
+.pv-manque-leg{display:inline-block;width:14px;height:10px;border:2px solid #F0B35B;border-radius:3px;margin-left:10px}
 .obj-trains{margin:4px 0 0;padding-left:18px;font-size:12.5px;}
 .btn-obj{margin-left:6px;background:#2A9D8F!important;border-color:#2A9D8F!important;}
 .btn{
@@ -17923,14 +17950,16 @@ function rendreListeApp(){
   };
   const visA=a=>etSousVisible(pct(a[c.colAvancement]),interrompu(a));
   const visT=t=>etSousVisible(pct(t[c.colTacheAvancement]),statutInterrompu(c.tblTache,t,c.colTacheStatut));
+  const cpt={peps:0,av:0,meo:0,obj:0,tache:0};     // compteur des lignes affichées
   const blocProjet=(p,impl)=>{
     let h=ligneProjet(p,impl);
+    if(natureDe(p)==="PEPS") cpt.peps++; else cpt.av++;
     const ouvert=E.ouverts.has(p.id), voirA=E.meo||ouvert||!!impl, voirT=E.taches||ouvert||!!impl;
     const okA=a=>visA(a) && (!impl || impl.actions.has(a.id)), okT=t=>visT(t) && (!impl || impl.taches.has(t.id));
-    if(voirT){ let tp=[]; try{ tp=tachesDe(p); }catch(e){} etTrierTaches(tp.filter(okT)).forEach(t=>{ h+=ligneTache(t,p); }); }
+    if(voirT){ let tp=[]; try{ tp=tachesDe(p); }catch(e){} etTrierTaches(tp.filter(okT)).forEach(t=>{ h+=ligneTache(t,p); cpt.tache++; }); }
     if(voirA||voirT) etTrierActions(actionsDe(p)).forEach(a=>{
-      if(voirA && okA(a)) h+=ligneAction(a,p);
-      if(voirT){ let ta=[]; try{ ta=tachesDe(a); }catch(e){} etTrierTaches(ta.filter(okT)).forEach(t=>{ h+=ligneTache(t,p); }); }
+      if(voirA && okA(a)){ h+=ligneAction(a,p); if(estObjectif(a)) cpt.obj++; else cpt.meo++; }
+      if(voirT){ let ta=[]; try{ ta=tachesDe(a); }catch(e){} etTrierTaches(ta.filter(okT)).forEach(t=>{ h+=ligneTache(t,p); cpt.tache++; }); }
     });
     return h;
   };
@@ -17957,6 +17986,8 @@ function rendreListeApp(){
     (tot ? '<div class="et-rep">'+[["rouge","#C0504D"],["orange","#F79646"],["vert","#9BBB59"],["gris","#9A948E"]].filter(([kk])=>rep[kk]).map(([kk,col])=>'<i style="flex:'+rep[kk]+';background:'+col+'"></i>').join("")+'</div>'+
       '<div class="et-leg">'+[["rouge","#C0504D","À engager"],["orange","#F79646","En cours"],["vert","#9BBB59","Terminé"],["gris","#9A948E","Interrompu"]].filter(([kk])=>rep[kk]).map(([kk,col,l])=>'<i style="background:'+col+'"></i>'+l+' : '+rep[kk]).join("")+
       ' <span class="app-mut">('+((colMilPEPS()||colMilAV()||c.colMillesime)?'projets PEPS et actions AV '+anRep:'projets et actions')+')</span></div>' : '')+
+    ((liste.length||impliques.size) ? '<div class="et-compteur">À l\'écran : '+[[cpt.peps,"projet PEPS","projets PEPS"],[cpt.av,"action AV","actions AV"],
+        [cpt.meo,"action MEO","actions MEO"],[cpt.obj,"objectif","objectifs"],[cpt.tache,"tâche","tâches"]].filter(x=>x[0]).map(x=>'<b>'+x[0]+'</b> '+(x[0]>1?x[2]:x[1])).join(" · ")+'</div>' : '')+
     ((liste.length||impliques.size) ? '<table class="app-table"><thead><tr>'+th("nom","Projet")+th("ins","Instances")+th("grp","Groupement")+th("por","Porteur")+
       th("pri","Priorité")+'<th>Statut</th>'+th("av","Avancement")+th("ech","Échéance")+'<th>Nature</th></tr></thead><tbody>'+corps+'</tbody></table>'
       : '<div class="app-vide">Aucun projet ne correspond aux filtres.</div>');
@@ -18409,7 +18440,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="07/12/2026 · 12 h 00";
+const CONSOLE_VERSION="07/12/2026 · 12 h 45";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22589,6 +22620,70 @@ function revueP2AMenu(ancre){
   setTimeout(()=>document.addEventListener("mousedown",function hors(e){ if(!m.contains(e.target)){ m.remove(); document.removeEventListener("mousedown",hors); } }),0);
 }
 
+/* -----------------------------------------------------------------------
+   Onglet P2A : vues « Liste » (par projet) et « Frise » (par trimestre)
+   des actions MEO et objectifs inscrits de l'année.
+   ----------------------------------------------------------------------- */
+function p2aInfosAction(l){
+  const c=S.cfg, x=l.x, obj=estObjectif(x);
+  const d=decouperLibelleAction(lire(c.tblMain,x,c.colActKey)||""), d2=d.num?d:decouperLibelleAction(lire(c.tblMain,x,c.colLibelle));
+  let inst="";
+  if(obj) inst=objInstances(x,l.p).map(j=>j.periode.libelle+(c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?" · "+txt(j.ligne[c.colInsCommentaire]).trim():"")).join(" ; ");
+  else { try{ inst=p2aInstancesTexte(l).replace(/\n/g," ; "); }catch(e){} }
+  const libL=lire(c.tblMain,x,c.colLibelle);
+  return {obj, num:d2.num||(obj?"OBJ":"MEO"), lib:(libL?(decouperLibelleAction(libL).texte||libL):"")||(d2.num?d2.texte:"")||libelleAction(x),
+    ech:Number(x[c.colEch])||null, av:pct(x[c.colAvancement]), inter:interrompu(x), inst,
+    porteur:lire(c.tblMain,x,c.colPorteur)||lire(c.tblMain,l.p,c.colPorteur)||""};
+}
+function p2aBadge(obj){ return '<span class="pv-b '+(obj?"pv-obj":"pv-meo")+'">'+(obj?"OBJ":"MEO")+'</span>'; }
+function p2aBarre(av,inter){
+  return '<span class="pv-av"><span class="pv-br"><i style="width:'+Math.max(0,Math.min(100,av||0))+'%;background:'+couleurAvctHex(av,inter)+'"></i></span>'+(av==null?"—":av+" %")+'</span>';
+}
+function p2aVueListe(groupes,cles){
+  const c=S.cfg; let h="";
+  cles.forEach(k=>{
+    const acts=groupes.get(k).filter(l=>l.estAction); if(!acts.length) return;
+    h+='<div class="pv-grp">'+esc(k)+'<small>'+acts.length+' ligne'+(acts.length>1?"s":"")+'</small></div>';
+    const parP=new Map(); acts.forEach(l=>{ if(!parP.has(l.p.id)) parP.set(l.p.id,[]); parP.get(l.p.id).push(l); });
+    [...parP.values()].sort((a,b)=>lire(c.tblMain,a[0].p,c.colLibelle).localeCompare(lire(c.tblMain,b[0].p,c.colLibelle),"fr",{numeric:true})).forEach(ls=>{
+      const p=ls[0].p, nat=natureDe(p)==="PEPS"?"PEPS":"AV", avp=pct(p[c.colAvancement]);
+      h+='<div class="pv-pj"><div class="pv-ph" data-p="'+p.id+'"><span class="pv-b pv-'+nat.toLowerCase()+'">'+nat+'</span><b>'+esc(lire(c.tblMain,p,c.colLibelle))+'</b>'+
+        '<span class="pv-sm">'+esc(lire(c.tblMain,p,c.colPorteur)||"")+(avp!=null?' · projet '+avp+' %':'')+'</span></div>';
+      ls.sort((a,b)=>String(lire(c.tblMain,a.x,c.colActKey)).localeCompare(String(lire(c.tblMain,b.x,c.colActKey)),"fr",{numeric:true})).forEach(l=>{
+        const o=p2aInfosAction(l);
+        h+='<div class="pv-ln" data-p="'+p.id+'" data-a="'+l.x.id+'">'+p2aBadge(o.obj)+'<span class="pv-lib">'+esc(o.lib)+'<small>'+esc(o.porteur)+'</small></span>'+
+          '<span class="pv-sm'+(o.obj&&!o.inst?' pv-warn':'')+'">'+(o.inst?esc(o.inst):(o.obj?"Instance à choisir":"—"))+'</span>'+
+          '<span class="pv-sm'+(o.obj&&!o.ech?' pv-alerte':(o.ech&&o.ech<aujourdHuiUTC()&&(o.av||0)<100?' pv-alerte':''))+'">'+(o.ech?dateVersFR(o.ech):(o.obj?"À dater":"—"))+'</span>'+
+          p2aBarre(o.av,o.inter)+'</div>';
+      });
+      h+='</div>';
+    });
+  });
+  return h||'<div class="app-vide">Aucune action MEO ni objectif inscrit.</div>';
+}
+function p2aVueFrise(groupes,cles,an){
+  const c=S.cfg, A=Number(an);
+  const col=o=>{ if(!o.ech) return 0; const d=new Date(o.ech*1000), y=d.getUTCFullYear();
+    if(y<A) return 1; if(y>A) return 5; return 1+Math.floor(d.getUTCMonth()/3); };
+  const tetes=["À dater","T1 "+an,"T2 "+an,"T3 "+an,"T4 "+an,"Après "+an];
+  let h='<div class="pv-frise"><div></div>'+tetes.map(t=>'<div class="pv-fh">'+t+'</div>').join("");
+  let rien=true;
+  cles.forEach(k=>{
+    const acts=groupes.get(k).filter(l=>l.estAction); if(!acts.length) return; rien=false;
+    const cases=[[],[],[],[],[],[]];
+    acts.forEach(l=>{ const o=p2aInfosAction(l); cases[col(o)].push({l,o}); });
+    h+='<div class="pv-fg">'+esc(k)+'</div>'+cases.map((cs,i)=>'<div class="pv-fc">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(({l,o})=>{
+      const manque=o.obj&&(!o.ech||!o.inst);
+      return '<div class="pv-carte'+(manque?' pv-manque':'')+'" data-p="'+l.p.id+'" data-a="'+l.x.id+'">'+p2aBadge(o.obj)+esc(o.lib)+
+        '<small>'+esc(rvCode(l.p)||lire(c.tblMain,l.p,c.colLibelle))+' · '+esc(o.porteur)+'</small>'+
+        (o.inst?'<small class="pv-inst">Instance : '+esc(o.inst)+'</small>':'')+
+        (o.ech&&(i===1&&new Date(o.ech*1000).getUTCFullYear()<A||i===5)?'<small class="pv-alerte">'+dateVersFR(o.ech)+'</small>':'')+
+        '<span class="pv-br"><i style="width:'+Math.max(0,Math.min(100,o.av||0))+'%;background:'+couleurAvctHex(o.av,o.inter)+'"></i></span></div>'; }).join("")+'</div>').join("");
+  });
+  h+='</div><div class="pv-leg">'+p2aBadge(true)+'Objectif annuel '+p2aBadge(false)+'Action de mise en œuvre <span class="pv-manque-leg"></span>À compléter (échéance ou instance)</div>';
+  return rien?'<div class="app-vide">Aucune action MEO ni objectif inscrit.</div>':h;
+}
+
 function rendreP2A(){
   const z=$("#zone-p2a"); if(!z) return;
   const c=S.cfg;
@@ -22641,15 +22736,26 @@ function rendreP2A(){
   z.innerHTML='<div class="et-outils"><span class="et-lab">'+esc(mil.lib)+'</span>'+
       '<span class="et-lab" style="margin-left:14px">Regrouper par</span><select id="p2a-grp">'+
       [["groupement","Groupement"],["nature","Nature"]].map(([v,l])=>'<option value="'+v+'"'+(APP.p2a.grp===v?" selected":"")+'>'+l+'</option>').join("")+'</select>'+
+      '<span class="pv-seg" role="group" aria-label="Vue">'+[["tableau","Tableau"],["liste","Liste par projet"],["frise","Frise"]].map(([v,l])=>
+        '<button type="button" data-p2av="'+v+'" class="'+((APP.p2a.vue||"tableau")===v?"on":"")+'">'+l+'</button>').join("")+'</span>'+
       '<span class="fil-esp"></span>'+
       '<button type="button" class="anx-pdf" id="p2a-revue" title="Revue PDF du P2A de l\'année choisie, regroupée par groupement ou par sponsor CODIR">📄 Revue P2A ▾</button>'+
       '<button type="button" class="anx-xl" id="p2a-xl">⬇ Excel</button></div>'+
     '<div class="kpi-app p2a-kpi">'+kpi(L.length,"inscriptions")+kpi(n.termine,"terminées","#4E7D2A")+kpi(n.encours,"en cours","#A2551A")+
       kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen (AV, MEO, objectifs)")+'</div>'+
-    (L.length?'<div class="et-defil"><table class="app-table p2a-table"><thead><tr><th>Projet / action</th><th>Nature</th><th>Priorité</th><th>Groupement</th>'+
+    (L.length && APP.p2a.vue==="liste" ? '<div class="pv-zone">'+p2aVueListe(groupes,cles)+'</div>'
+     : L.length && APP.p2a.vue==="frise" ? '<div class="pv-zone">'+p2aVueFrise(groupes,cles,String(progAnnee()))+'</div>'
+     : L.length?'<div class="et-defil"><table class="app-table p2a-table"><thead><tr><th>Projet / action</th><th>Nature</th><th>Priorité</th><th>Groupement</th>'+
       '<th>Porteur</th><th>Échéance</th><th>Avancement</th><th>Statut</th></tr></thead><tbody>'+corps+'</tbody></table></div>'
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
   $("#p2a-grp").onchange=e=>{ APP.p2a.grp=e.target.value; rendreP2A(); };
+  z.querySelectorAll("[data-p2av]").forEach(b=>b.onclick=()=>{ APP.p2a.vue=b.dataset.p2av; rendreP2A(); });
+  z.querySelectorAll(".pv-zone [data-p]").forEach(el=>el.onclick=e=>{
+    e.stopPropagation();
+    const p=S.data.main.find(r=>r.id===Number(el.dataset.p)); if(!p) return;
+    if(el.dataset.a){ ouvrirFiche(p,"actions"); setTimeout(()=>{ try{ ouvrirFenetreAction(Number(el.dataset.a)); }catch(er){} },150); }
+    else ouvrirFiche(p);
+  });
   $("#p2a-revue").onclick=e=>{ e.stopPropagation(); revueP2AMenu(e.currentTarget); };
   $("#p2a-xl").onclick=()=>{ toast("Préparation du fichier Excel…"); p2aExcelModele(L,mil).catch(er=>toast("Excel impossible : "+er.message,true)); };
   z.querySelectorAll("tr[data-p]").forEach(tr=>tr.onclick=()=>{
@@ -22714,7 +22820,7 @@ function objManques(a,p){
   const av=pct(a[c.colAvancement]); if(av!=null && av>=100) return [];
   const m=[];
   if(c.colEch && !Number(a[c.colEch])) m.push("échéance");
-  if(periodesActives() && c.colInsPeriode && !objInstances(a,p||projetDeAction(a)).length) m.push("train d'instance");
+  if(periodesActives() && c.colInsPeriode && !objInstances(a,p||projetDeAction(a)).length) m.push("instance");
   return m;
 }
 function objectifsACompleter(){
@@ -22746,10 +22852,10 @@ async function creerTrain(p,a,perId,com){
 function choisirTrain(an){
   return new Promise(res=>{
     const l=trainsAnnee(an);
-    if(!l.length){ toast("Aucun train d'instance (période) pour "+an+" dans la table des périodes.",true); res(null); return; }
+    if(!l.length){ toast("Aucune période d'instance pour "+an+" dans la table des périodes.",true); res(null); return; }
     const v=document.createElement("div"); v.className="mb-voile";
-    v.innerHTML='<div class="mb-feuille mb-form" style="max-width:460px;margin:auto;border-radius:10px"><h3>Placer sur un train d\'instance '+esc(an)+'</h3>'+
-      '<label>Train d\'instance</label><select id="tr-per">'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join("")+'</select>'+
+    v.innerHTML='<div class="mb-feuille mb-form" style="max-width:460px;margin:auto;border-radius:10px"><h3>Placer sur une instance '+esc(an)+'</h3>'+
+      '<label>Instance (période)</label><select id="tr-per">'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join("")+'</select>'+
       '<label>Commentaire <span style="font-weight:normal;color:var(--gris)">(facultatif, ex. « EQDIR uniquement »)</span></label><input type="text" id="tr-com" autocomplete="off">'+
       '<button class="btn" id="tr-ok">Enregistrer</button><button class="btn-2" id="tr-annuler" style="width:100%;margin-top:9px;padding:10px">Annuler</button></div>';
     document.body.appendChild(v);
@@ -22768,22 +22874,22 @@ async function placerSurTrain(aId){
 }
 function blocTrainsObjectif(a){
   const p=projetDeAction(a), l=p?objInstances(a,p):[], c=S.cfg;
-  return '<div class="fa-bloc"><div class="fa-bloc-tete"><h3>Train d\'instance</h3>'+
-    (periodesActives()?'<button type="button" class="btn-2" data-train="'+a.id+'">📅 Placer sur un train d\'instance</button>':'')+'</div>'+
+  return '<div class="fa-bloc"><div class="fa-bloc-tete"><h3>Instance</h3>'+
+    (periodesActives()?'<button type="button" class="btn-2" data-train="'+a.id+'">📅 Placer sur une instance</button>':'')+'</div>'+
     (l.length?'<ul class="obj-trains">'+l.map(j=>'<li><b>'+esc(j.periode.libelle)+'</b>'+
         (c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?' — '+esc(txt(j.ligne[c.colInsCommentaire]).trim()):'')+'</li>').join("")+'</ul>'
-      :'<div class="vide" style="padding:10px">Aucun train d\'instance choisi.</div>')+'</div>';
+      :'<div class="vide" style="padding:10px">Aucune instance choisie.</div>')+'</div>';
 }
 async function ouvrirObjectifsACompleter(){
   if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
   const l=objectifsACompleter();
-  if(!l.length){ toast("Tous les objectifs ont une échéance et un train d'instance."); return; }
+  if(!l.length){ toast("Tous les objectifs ont une échéance et une instance."); return; }
   if(!await motDePasseValide("Mot de passe pour le contrôle des objectifs :")) return;
   const c=S.cfg, v=document.createElement("div");
   v.className="nr-voile";
   v.innerHTML='<div class="nr-fen" role="dialog" aria-modal="true"><div class="nr-tete"><h2>Objectifs à compléter — '+l.length+'</h2>'+
     '<button type="button" class="nr-x" aria-label="Fermer">✕</button></div><div class="cn-corps">'+
-    '<p class="cn-intro">Objectifs de l\'année en cours ou à venir, non terminés, sans échéance ou sans train d\'instance. Le porteur en est averti dans Mes notifications.</p>'+
+    '<p class="cn-intro">Objectifs de l\'année en cours ou à venir, non terminés, sans échéance ou sans instance. Le porteur en est averti dans Mes notifications.</p>'+
     '<table class="cn-tab"><thead><tr><th>Projet</th><th>Objectif</th><th>Porteur</th><th>À compléter</th><th></th></tr></thead><tbody>'+
     l.map(x=>'<tr><td>'+esc(lire(c.tblMain,x.p,c.colLibelle))+'</td><td>'+esc(decouperLibelleAction(lire(c.tblMain,x.a,c.colLibelle)).texte||libelleAction(x.a))+'</td>'+
       '<td>'+esc(lire(c.tblMain,x.a,c.colPorteur)||"—")+'</td><td class="cn-pb">'+esc(x.m.join(", "))+'</td>'+
@@ -23426,7 +23532,7 @@ function feuilleAjout(o){
       '<label>Date de début</label>'+champDateFR('id="fa-debut"','',dateDuJourFR())+
       '<label>'+esc(o.libelleFin||"Échéance prévue")+'</label>'+
         champDateFR('id="fa-fin"','','')+
-      (o.trains?'<label>Train d\'instance <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></label><select id="fa-train"></select>'+
+      (o.trains?'<label>Instance <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></label><select id="fa-train"></select>'+
         '<label>Commentaire sur l\'instance <span style="font-weight:normal;color:var(--gris)">(ex. « EQDIR uniquement »)</span></label><input type="text" id="fa-train-com" autocomplete="off">':'')+
       '<button class="btn" id="fa-ok">Ajouter</button>'+
       '<button class="btn-2" id="fa-annuler" style="width:100%;margin-top:9px;'+
@@ -23439,7 +23545,7 @@ function feuilleAjout(o){
     if(o.porteurDefaut){ const ip=v.querySelector("#fa-nv-porteur"); if(ip && "value" in ip) ip.value=o.porteurDefaut; }
     const san=v.querySelector("#fa-an");
     const majTrains=()=>{ const st=v.querySelector("#fa-train"); if(!st) return; const l=trainsAnnee(san?san.value:o.annee);
-      st.innerHTML='<option value="">'+(l.length?'Aucun pour l\'instant':'Aucun train d\'instance pour cette année')+'</option>'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join(""); };
+      st.innerHTML='<option value="">'+(l.length?'Aucun pour l\'instant':'Aucune instance pour cette année')+'</option>'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join(""); };
     majTrains();
     if(san) san.onchange=majTrains;
     v.querySelector("#fa-ok").onclick=()=>{
