@@ -1094,6 +1094,7 @@ tbody tr.ligne-com:hover{background:transparent;}
 .vide b{display:block;color:var(--encre);margin-bottom:5px;}
 
 /* ---------- Boutons ---------- */
+.obj-trains{margin:4px 0 0;padding-left:18px;font-size:12.5px;}
 .btn-obj{margin-left:6px;background:#2A9D8F!important;border-color:#2A9D8F!important;}
 .btn{
   background:var(--bleu);color:#fff;border:none;border-radius:var(--rayon);
@@ -4840,9 +4841,13 @@ function notifsDe(ag){
     acts.forEach(a=>{
       const av=pct(a[c.colAvancement]);
       if(interrompu(a) || (av!=null && av>=100)) return;
-      if(designe(c.tblMain,a,c.colPorteur,ag))
+      if(designe(c.tblMain,a,c.colPorteur,ag)){
         out.push({cle:"action:"+a.id+":porteur",genre:"action",p,a,
           lib:lire(c.tblMain,a,c.colLibelle),ech:num(a[c.colEch])});
+        if(estObjectif(a)){ const m=objManques(a,p);
+          if(m.length) out.push({cle:"objectif:"+a.id+":"+m.join("+"),genre:"action",p,a,
+            lib:"⚠ Objectif à compléter ("+m.join(", ")+") — "+lire(c.tblMain,a,c.colLibelle),ech:num(a[c.colEch])}); }
+      }
     });
     if(c.tblTache && c.colTacheLien && c.colTachePorteur)
       porteursDeTaches(p).forEach(x=>tachesDe(x).forEach(t=>{
@@ -6723,7 +6728,7 @@ async function ajouterObjectif(p){
   const an0=Number(progAnnee()), annees=[an0-1,an0,an0+1,an0+2].map(String);
   const r=await feuilleAjout({titre:"Nouvel objectif annuel", sous:lire(t,p,c.colLibelle), libelle:"Objectif de l'année",
     axe:axeOK(), projet:p, porteur:{t:t,col:c.colPorteur}, porteurDefaut:c.colPorteur?lire(t,p,c.colPorteur):"",
-    annees, annee:String(an0)});
+    annees, annee:String(an0), libelleFin:"Échéance de l'objectif (obligatoire)", trains:periodesActives()});
   if(!r) return;
   const an=r.annee||String(an0);
   const meo=actionsDe(p).filter(a=>!estObjectif(a) && millesimesDe(a).some(m=>String(m).indexOf(an)>=0));
@@ -6747,7 +6752,8 @@ async function ajouterObjectif(p){
     else if(!im.type.startsWith("Ref")) champs[c.colMillesime]=v;
   }
   if(!poserIdAction(champs,p,r.lib,"OBJ")) return;
-  await ajouter(t,champs);
+  const nid=await ajouter(t,champs);
+  if(nid && r.train){ await creerTrain(p,Object.assign({},champs,{id:nid}),r.train,r.trainCom); }
   toast("Objectif "+an+" ajouté et inscrit au P2A "+an);
   await charger(); rendreListe(); rendreProjet();
 }
@@ -7363,6 +7369,7 @@ function rendreFenetreAction(){
         '<button type="button" class="btn-2 btn-bulle" data-bulle-t="'+t+'" data-bulle-r="'+a.id+
         '" data-bulle-c="'+c.colCommentaire+'">💬 Ajouter un commentaire</button></div>'+
         commentaireLecture(a[c.colCommentaire])+'</div>' : "")+
+    (estObjectif(a)?blocTrainsObjectif(a):"")+
     (c.colPJ?'<div class="fa-bloc"><h3>Pièces jointes</h3>'+blocPJ(t,a,c.colPJ)+'</div>':"")+
     (c.tblTache && c.colTacheLien
       ? '<div class="fa-bloc"><h3>Tâches <span class="n">'+ts.length+'</span></h3>'+
@@ -7376,6 +7383,7 @@ function rendreFenetreAction(){
   brancherPJ();
   brancherRepli();
   brancherTaches(v,rendreFenetreAction);
+  v.querySelectorAll("[data-train]").forEach(b=>b.onclick=()=>placerSurTrain(b.dataset.train));
 }
 
 /* --- Instances --- */
@@ -18401,7 +18409,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="07/12/2026 · 11 h 00";
+const CONSOLE_VERSION="07/12/2026 · 12 h 00";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -18419,6 +18427,8 @@ function menuEditionsHtml(){
         it("","recap-notifs","🔒 Récapitulatif des notifications","mot de passe") : '')+
     (typeof autNbOccurrences==="function" && autNbOccurrences()
       ? it("","corr-auteur","🔒 Corriger les commentaires « AUTEUR » ("+autNbOccurrences()+")","mot de passe") : '')+
+    (typeof objectifsACompleter==="function" && objectifsACompleter().length
+      ? it("","ctrl-objcompl","🔒 Objectifs à compléter ("+objectifsACompleter().length+")","mot de passe") : '')+
     (typeof conflitsObjMeo==="function" && conflitsObjMeo().length
       ? it("","ctrl-objmeo","🔒 MEO et objectifs la même année ("+conflitsObjMeo().length+")","mot de passe") : '')+
     (typeof incoherencesNature==="function" && incoherencesNature().length
@@ -18439,6 +18449,7 @@ async function lancerEdition(id){
   if(id==="corr-hm"){ hmReparer(); return; }
   if(id==="ctrl-nature"){ ouvrirCtrlNature(); return; }
   if(id==="ctrl-objmeo"){ ouvrirConflitsObjMeo(); return; }
+  if(id==="ctrl-objcompl"){ ouvrirObjectifsACompleter(); return; }
   if(id==="recap-notifs"){
     if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
     ouvrirRecapNotifs(); return;
@@ -22640,7 +22651,7 @@ function rendreP2A(){
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
   $("#p2a-grp").onchange=e=>{ APP.p2a.grp=e.target.value; rendreP2A(); };
   $("#p2a-revue").onclick=e=>{ e.stopPropagation(); revueP2AMenu(e.currentTarget); };
-  $("#p2a-xl").onclick=()=>{ toast("Préparation du fichier Excel…"); p2aExcel(L,mil).catch(er=>toast("Excel impossible : "+er.message,true)); };
+  $("#p2a-xl").onclick=()=>{ toast("Préparation du fichier Excel…"); p2aExcelModele(L,mil).catch(er=>toast("Excel impossible : "+er.message,true)); };
   z.querySelectorAll("tr[data-p]").forEach(tr=>tr.onclick=()=>{
     const p=S.data.main.find(r=>r.id===Number(tr.dataset.p)); if(!p) return;
     if(tr.dataset.a){ ouvrirFiche(p,"actions"); setTimeout(()=>{ try{ ouvrirFenetreAction(Number(tr.dataset.a)); }catch(e){} },150); }
@@ -22671,6 +22682,224 @@ function p2aABudget(l){
     return !!(c.colBudget && !budgetVide(nettoyerBudget(txt(l.p[c.colBudget]))));
   }catch(e){ return false; }
 }
+/* -----------------------------------------------------------------------
+   Objectifs annuels : trains d'instance (périodes « à programmer ») et
+   éléments à compléter (échéance, train d'instance).
+   ----------------------------------------------------------------------- */
+function trainsAnnee(an){
+  return (S.data.periodes||[]).map(periodeObj).filter(Boolean)
+    .filter(x=>{ const t=x.debut||x.fin; return t && new Date(t*1000).getUTCFullYear()===Number(an); })
+    .sort((a,b)=>(a.debut||a.fin||0)-(b.debut||b.fin||0));
+}
+function anneeObjectif(a){
+  const m=millesimesDe(a).map(v=>(String(v).match(/\d{4}/)||[])[0]).filter(Boolean).sort();
+  return m.length?m[m.length-1]:"";
+}
+/* instances à programmer (avec période) rattachées à l'objectif */
+function objInstances(a,p){
+  const c=S.cfg; if(!p || !c.tblInstance) return [];
+  const lib=pliColonne(libelleAction(a)), id=pliColonne(txt(a[c.colActKey]));
+  return instancesDe(p).filter(j=>j.periode && j.ligne && (()=>{
+    const v=j.ligne[c.colInsAction];
+    if(v===a.id || (estListe(v) && v.slice(1).includes(a.id))) return true;
+    const t=pliColonne(j.action||"");
+    return !!t && (t===lib || t===id || (lib && t.indexOf(lib)>=0));
+  })());
+}
+function projetDeAction(a){ return (S.data.main||[]).find(p=>estProjet(p) && actionsDe(p).some(x=>x.id===a.id)) || null; }
+/* éléments manquants d'un objectif de l'année en cours ou à venir, non terminé */
+function objManques(a,p){
+  const c=S.cfg, an=anneeObjectif(a), cur=new Date().getFullYear();
+  if(!an || Number(an)<cur || interrompu(a)) return [];
+  const av=pct(a[c.colAvancement]); if(av!=null && av>=100) return [];
+  const m=[];
+  if(c.colEch && !Number(a[c.colEch])) m.push("échéance");
+  if(periodesActives() && c.colInsPeriode && !objInstances(a,p||projetDeAction(a)).length) m.push("train d'instance");
+  return m;
+}
+function objectifsACompleter(){
+  const out=[];
+  (S.data.main||[]).filter(r=>estProjet(r) && !estArchive(r)).forEach(p=>actionsDe(p).filter(estObjectif).forEach(a=>{
+    const m=objManques(a,p); if(m.length) out.push({p,a,m});
+  }));
+  return out;
+}
+async function creerTrain(p,a,perId,com){
+  const c=S.cfg;
+  if(!c.tblInstance || !c.colInsLien || !c.colInsPeriode){ toast("Table des instances ou colonne Période non paramétrée.",true); return false; }
+  const champs={[c.colInsPeriode]:Number(perId)};
+  const il=infoCol(c.tblInstance,c.colInsLien);
+  if(il && il.type.startsWith("Ref:")) champs[c.colInsLien]=p.id;
+  else if(il && il.type.startsWith("RefList:")) champs[c.colInsLien]=["L",p.id];
+  else champs[c.colInsLien]=p[c.colProjKey];
+  if(c.colInsAction && a){
+    const ia=infoCol(c.tblInstance,c.colInsAction), aid=typeof a==="object"?a.id:a;
+    const ar=typeof a==="object"?a:S.data.main.find(r=>r.id===aid);
+    if(ia && ia.type.startsWith("Ref:")) champs[c.colInsAction]=aid;
+    else if(ia && ia.type.startsWith("RefList:")) champs[c.colInsAction]=["L",aid];
+    else if(ar) champs[c.colInsAction]=txt(ar[c.colActKey])||libelleAction(ar);
+  }
+  if(com && c.colInsCommentaire && infoCol(c.tblInstance,c.colInsCommentaire)) champs[c.colInsCommentaire]=com;
+  return (await ajouter(c.tblInstance,champs))!=null;
+}
+/* fenêtre : choisir un train d'instance (période de l'année) et un commentaire */
+function choisirTrain(an){
+  return new Promise(res=>{
+    const l=trainsAnnee(an);
+    if(!l.length){ toast("Aucun train d'instance (période) pour "+an+" dans la table des périodes.",true); res(null); return; }
+    const v=document.createElement("div"); v.className="mb-voile";
+    v.innerHTML='<div class="mb-feuille mb-form" style="max-width:460px;margin:auto;border-radius:10px"><h3>Placer sur un train d\'instance '+esc(an)+'</h3>'+
+      '<label>Train d\'instance</label><select id="tr-per">'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join("")+'</select>'+
+      '<label>Commentaire <span style="font-weight:normal;color:var(--gris)">(facultatif, ex. « EQDIR uniquement »)</span></label><input type="text" id="tr-com" autocomplete="off">'+
+      '<button class="btn" id="tr-ok">Enregistrer</button><button class="btn-2" id="tr-annuler" style="width:100%;margin-top:9px;padding:10px">Annuler</button></div>';
+    document.body.appendChild(v);
+    const fin=r=>{ v.remove(); res(r); };
+    v.onclick=e=>{ if(e.target===v) fin(null); };
+    v.querySelector("#tr-annuler").onclick=()=>fin(null);
+    v.querySelector("#tr-ok").onclick=()=>fin({per:v.querySelector("#tr-per").value, com:v.querySelector("#tr-com").value.trim()});
+  });
+}
+async function placerSurTrain(aId){
+  const a=S.data.main.find(r=>r.id===Number(aId)); if(!a) return;
+  const p=projetDeAction(a); if(!p) return;
+  const r=await choisirTrain(anneeObjectif(a)||String(new Date().getFullYear()));
+  if(!r) return;
+  if(await creerTrain(p,a,r.per,r.com)){ await charger(); rendreListe(); rendreProjet(); if(typeof rendreFenetreAction==="function") try{ rendreFenetreAction(); }catch(e){} }
+}
+function blocTrainsObjectif(a){
+  const p=projetDeAction(a), l=p?objInstances(a,p):[], c=S.cfg;
+  return '<div class="fa-bloc"><div class="fa-bloc-tete"><h3>Train d\'instance</h3>'+
+    (periodesActives()?'<button type="button" class="btn-2" data-train="'+a.id+'">📅 Placer sur un train d\'instance</button>':'')+'</div>'+
+    (l.length?'<ul class="obj-trains">'+l.map(j=>'<li><b>'+esc(j.periode.libelle)+'</b>'+
+        (c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?' — '+esc(txt(j.ligne[c.colInsCommentaire]).trim()):'')+'</li>').join("")+'</ul>'
+      :'<div class="vide" style="padding:10px">Aucun train d\'instance choisi.</div>')+'</div>';
+}
+async function ouvrirObjectifsACompleter(){
+  if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
+  const l=objectifsACompleter();
+  if(!l.length){ toast("Tous les objectifs ont une échéance et un train d'instance."); return; }
+  if(!await motDePasseValide("Mot de passe pour le contrôle des objectifs :")) return;
+  const c=S.cfg, v=document.createElement("div");
+  v.className="nr-voile";
+  v.innerHTML='<div class="nr-fen" role="dialog" aria-modal="true"><div class="nr-tete"><h2>Objectifs à compléter — '+l.length+'</h2>'+
+    '<button type="button" class="nr-x" aria-label="Fermer">✕</button></div><div class="cn-corps">'+
+    '<p class="cn-intro">Objectifs de l\'année en cours ou à venir, non terminés, sans échéance ou sans train d\'instance. Le porteur en est averti dans Mes notifications.</p>'+
+    '<table class="cn-tab"><thead><tr><th>Projet</th><th>Objectif</th><th>Porteur</th><th>À compléter</th><th></th></tr></thead><tbody>'+
+    l.map(x=>'<tr><td>'+esc(lire(c.tblMain,x.p,c.colLibelle))+'</td><td>'+esc(decouperLibelleAction(lire(c.tblMain,x.a,c.colLibelle)).texte||libelleAction(x.a))+'</td>'+
+      '<td>'+esc(lire(c.tblMain,x.a,c.colPorteur)||"—")+'</td><td class="cn-pb">'+esc(x.m.join(", "))+'</td>'+
+      '<td><button type="button" class="btn-2" data-cn="'+x.p.id+'" data-ca="'+x.a.id+'">Ouvrir</button></td></tr>').join("")+'</tbody></table></div></div>';
+  document.body.appendChild(v);
+  const fermer=()=>v.remove();
+  v.querySelector(".nr-x").onclick=fermer;
+  v.addEventListener("click",e=>{ if(e.target===v) fermer(); });
+  v.querySelectorAll("[data-cn]").forEach(b=>b.onclick=()=>{ fermer(); ouvrirFiche(S.data.main.find(r=>r.id===Number(b.dataset.cn)),"actions");
+    setTimeout(()=>{ try{ ouvrirFenetreAction(Number(b.dataset.ca)); }catch(e){} },150); });
+}
+
+/* -----------------------------------------------------------------------
+   Export Excel du P2A au format « P2A_2027_30.11.2026 » :
+   Nature | Action de type AV / MEO et Objectif | Projet PEPS lié | Avct PEPS |
+   Priorité | Grpt | Porteur | Sponsor CODIR | Échéance | Avct Action |
+   Instance prévue | Commentaire ; totaux et légende en bas.
+   ----------------------------------------------------------------------- */
+async function p2aExcelModele(L,mil){
+  await anxChargerExcelJs();
+  const c=S.cfg, an=String(progAnnee()), wb=new ExcelJS.Workbook(), ws=wb.addWorksheet("P2A");
+  const tete=["Nature","Action de type AV / MEO et Objectif","Projet PEPS lié","Avct PEPS","Priorité "+an,"Grpt","Porteur","Sponsor CODIR","Échéance","Avct Action","Instance prévue "+an,"Commentaire"];
+  const larg=[8.7,46.02,32.76,8.19,10.01,10.57,24.66,13.51,11.97,9.22,19.89,33.67];
+  ws.columns=larg.map(w=>({width:w}));
+  const hr=ws.addRow(tete); hr.height=41.75;
+  hr.eachCell(cl=>{ cl.font={name:"Cambria",size:11,bold:true,color:{argb:"FFFFFFFF"}}; cl.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF8C8070"}};
+    cl.alignment={vertical:"middle",horizontal:"center",wrapText:true}; cl.border={bottom:{style:"thin",color:{argb:"FFB8C2CC"}}}; });
+  const d=new Date(), dj=String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear();
+  ws.pageSetup={paperSize:9,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:"1:1",
+    margins:{left:0.5,right:0.5,top:0.6,bottom:0.6,header:0.3,footer:0.3}};
+  ws.headerFooter={oddHeader:"&CP2A "+an+" - "+dj};
+  const lib=r=>lire(c.tblMain,r,c.colLibelle)||"";
+  const val=(r,col)=>col?(lire(c.tblMain,r,col)||""):"";
+  const avct=r=>{ const v=pct(r[c.colAvancement]); return v==null?null:v/100; };
+  const ech=r=>Number(r[c.colEch])||null;
+  const anEch=t=>t?new Date(t*1000).getUTCFullYear():null;
+  const instTxt=(l)=>{
+    if(l.estAction && estObjectif(l.x)){
+      return objInstances(l.x,l.p).map(j=>j.periode.libelle+(c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?" — "+txt(j.ligne[c.colInsCommentaire]).trim():"")).join("\n");
+    }
+    try{ return p2aInstancesTexte(l); }catch(e){ return ""; }
+  };
+  /* lignes */
+  const lignes=L.map(l=>{
+    const x=l.x, p=l.p, nat=natureDe(p);
+    let nature, b, cc="", dAv=null, jAv=null, com=[];
+    const e=l.estAction?(estObjectif(x)?ech(x):(ech(x)||ech(p))):ech(p);   // objectif : sa propre échéance
+    const eAn=anEch(e);
+    if(l.estAction){
+      nature=estObjectif(x)?"Objectif":"MEO";
+      b=decouperLibelleAction(lib(x)).texte||lib(x); cc=lib(p); dAv=avct(p);
+      if(estObjectif(x)) jAv=avct(x);
+    }else if(nat==="PEPS"){
+      nature=""; b="Objectif ou action MEO "+an; cc=lib(p); dAv=avct(p);
+    }else{
+      nature="AV"; b=lib(p); jAv=avct(p);
+    }
+    if(eAn && eAn<Number(an)) com.push("Échéance à revoir");
+    else if(!l.estAction && nat==="PEPS") com.push("Objectif ou action MEO "+an+" à définir");
+    else if(!l.estAction && nat!=="PEPS" && !tachesDe(p).length && !actionsDe(p).length) com.push("Plan d’action à formaliser sur la console GRIST");
+    const porteur=l.estAction?(val(x,c.colPorteur)||val(p,c.colPorteur)):val(p,c.colPorteur);
+    return {l, nature, b, cc, dAv, jAv, prio:val(x,c.colPriorite)||val(p,c.colPriorite), grp:val(p,c.colGroupement), porteur,
+      sponsor:c.colSponsor?(val(x,c.colSponsor)||val(p,c.colSponsor)):"", ech:e, inst:instTxt(l), com:com.join("\n"),
+      inter:interrompu(l.estAction?x:p), cle:lib(p)};
+  });
+  const cmp=(a,b)=>(!a.grp)-(!b.grp) || a.grp.localeCompare(b.grp,"fr") || a.porteur.localeCompare(b.porteur,"fr") ||
+    a.cle.localeCompare(b.cle,"fr",{numeric:true}) || (a.l.estAction?1:0)-(b.l.estAction?1:0) || a.b.localeCompare(b.b,"fr",{numeric:true});
+  lignes.sort(cmp);
+  const bord={style:"thin",color:{argb:"FFBFBFBF"}}, tout={top:bord,left:bord,right:bord,bottom:bord};
+  const fond=(v,inter)=>v==null?null:inter?"FFCCCCCC":v>=0.76?"FF98FD90":v>=0.26?"FFFEF47A":v>=0.01?"FFFECC81":"FFFD8182";
+  const debutLigne=2;
+  lignes.forEach(o=>{
+    const r=ws.addRow([o.nature,o.b,o.cc,o.dAv,o.prio,o.grp,o.porteur,o.sponsor,o.ech?new Date(o.ech*1000):null,o.jAv,o.inst,o.com]);
+    r.eachCell({includeEmpty:true},(cl,n)=>{
+      cl.font={name:"Calibri",size:11,bold:n===5}; cl.border=tout;
+      cl.alignment={vertical:"middle",wrapText:true,horizontal:[1,4,5,6,9,10].includes(n)?"center":"left"};
+    });
+    if(o.cc) r.getCell(3).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF2EFEA"}};
+    [[4,o.dAv],[10,o.jAv]].forEach(([n,v])=>{ if(v==null) return; const cl=r.getCell(n); cl.numFmt="0\\ %"; const f=fond(v,o.inter&&n===10); if(f) cl.fill={type:"pattern",pattern:"solid",fgColor:{argb:f}}; });
+    if(o.ech) r.getCell(9).numFmt="dd/mm/yyyy";
+    const nl=Math.max(1,...[[o.b,44],[o.cc,30],[o.inst,18],[o.com,32]].map(([t,w])=>String(t||"").split("\n").reduce((s,q)=>s+Math.max(1,Math.ceil(q.length/w)),0)));
+    r.height=Math.max(28.35,14.15*nl);
+  });
+  /* fusion des colonnes du projet sur ses lignes MEO / objectifs consécutives */
+  let i=0;
+  while(i<lignes.length){
+    let j=i;
+    if(lignes[i].l.estAction) while(j+1<lignes.length && lignes[j+1].l.estAction && lignes[j+1].l.p.id===lignes[i].l.p.id) j++;
+    if(j>i){
+      const r1=debutLigne+i, r2=debutLigne+j;
+      [3,4,5,6,8].forEach(col=>{ try{ ws.mergeCells(r1,col,r2,col); }catch(e){} });
+      if(lignes.slice(i,j+1).every(o=>o.porteur===lignes[i].porteur)) try{ ws.mergeCells(r1,7,r2,7); }catch(e){}
+    }
+    i=j+1;
+  }
+  ws.autoFilter={from:"A1",to:"L"+(lignes.length+1)};
+  /* totaux et légende */
+  const base=lignes.length+4;
+  const nAV=lignes.filter(o=>o.nature==="AV").length, nMEO=lignes.filter(o=>o.nature==="MEO").length, nObj=lignes.filter(o=>o.nature==="Objectif").length;
+  [[nAV,"Total Actions AV"],[nMEO,"Total Actions MEO liées à un projet PEPS"],[nObj,"Total Objectifs "+an]].forEach(([n,t],k)=>{
+    const rr=base+2*k;
+    const a=ws.getCell(rr,1); a.value=n; a.font={name:"Calibri",size:11,bold:true}; a.alignment={horizontal:"center",vertical:"middle"};
+    a.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF2EFEA"}};
+    const b=ws.getCell(rr,2); b.value=t; b.font={name:"Calibri",size:11,bold:true}; b.alignment={vertical:"middle"};
+    try{ ws.mergeCells(rr,1,rr+1,1); ws.mergeCells(rr,2,rr+1,2); }catch(e){}
+  });
+  [["FFFD8182","0 %"],["FFFECC81","≤ 25 %"],["FFFEF47A","> 25 % et ≤ 75 %"],["FF98FD90","> 75 % et = 100 %"],["FFCCCCCC","Interrompu"]].forEach(([f,t],k)=>{
+    const cl=ws.getCell(base+k,11); cl.fill={type:"pattern",pattern:"solid",fgColor:{argb:f}}; cl.border=tout;
+    const tl=ws.getCell(base+k,12); tl.value=t; tl.font={name:"Calibri",size:11};
+  });
+  const buf=await wb.xlsx.writeBuffer();
+  const url=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  const a=document.createElement("a"); a.href=url; a.download="P2A_"+an+"_"+dj+".xlsx"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  toast("Fichier Excel P2A "+an+" généré : "+lignes.length+" ligne"+(lignes.length>1?"s":""));
+}
+
 async function p2aExcel(L,mil){
   await anxChargerExcelJs();
   const c=S.cfg, wb=new ExcelJS.Workbook(), ws=wb.addWorksheet("P2A");
@@ -23196,7 +23425,9 @@ function feuilleAjout(o){
       (o.porteur&&o.porteur.col?'<label>Porteur</label>'+champOuvert(o.porteur.t,o.porteur.col,"fa-nv-porteur"):'')+
       '<label>Date de début</label>'+champDateFR('id="fa-debut"','',dateDuJourFR())+
       '<label>'+esc(o.libelleFin||"Échéance prévue")+'</label>'+
-        champDateFR('id="fa-fin"','',o.annee?"31/12/"+o.annee:'')+
+        champDateFR('id="fa-fin"','','')+
+      (o.trains?'<label>Train d\'instance <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></label><select id="fa-train"></select>'+
+        '<label>Commentaire sur l\'instance <span style="font-weight:normal;color:var(--gris)">(ex. « EQDIR uniquement »)</span></label><input type="text" id="fa-train-com" autocomplete="off">':'')+
       '<button class="btn" id="fa-ok">Ajouter</button>'+
       '<button class="btn-2" id="fa-annuler" style="width:100%;margin-top:9px;'+
         'padding:10px">Annuler</button></div>';
@@ -23207,7 +23438,10 @@ function feuilleAjout(o){
     v.querySelector("#fa-lib").focus();
     if(o.porteurDefaut){ const ip=v.querySelector("#fa-nv-porteur"); if(ip && "value" in ip) ip.value=o.porteurDefaut; }
     const san=v.querySelector("#fa-an");
-    if(san) san.onchange=()=>{ const f=v.querySelector("#fa-fin"); if(f) f.value="31/12/"+san.value; };
+    const majTrains=()=>{ const st=v.querySelector("#fa-train"); if(!st) return; const l=trainsAnnee(san?san.value:o.annee);
+      st.innerHTML='<option value="">'+(l.length?'Aucun pour l\'instant':'Aucun train d\'instance pour cette année')+'</option>'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join(""); };
+    majTrains();
+    if(san) san.onchange=majTrains;
     v.querySelector("#fa-ok").onclick=()=>{
       const lib=v.querySelector("#fa-lib").value.trim();
       if(!lib){ toast("Saisissez un libellé.",true); return; }
@@ -23218,9 +23452,11 @@ function feuilleAjout(o){
       if(f===undefined||f===null){
         toast("La date de fin est obligatoire (jj/mm/aaaa).",true); return; }
       if(f<d){ toast("La date de fin précède la date de début.",true); return; }
+      if(san && new Date(f*1000).getUTCFullYear()!==Number(san.value)){ toast("L'échéance doit tomber en "+san.value+".",true); return; }
       const ax=v.querySelector("#fa-axe");
       const po=o.porteur&&o.porteur.col&&v.querySelector("#fa-nv-porteur")?valeurOuverte("fa-nv-porteur",o.porteur.t,o.porteur.col):null;
-      fermer({lib,debut:d,fin:f,axe:ax?ax.value.trim():"",porteur:(po===0||po==="")?null:po,annee:san?san.value:null});
+      fermer({lib,debut:d,fin:f,axe:ax?ax.value.trim():"",porteur:(po===0||po==="")?null:po,annee:san?san.value:null,
+        train:v.querySelector("#fa-train")?v.querySelector("#fa-train").value:"", trainCom:v.querySelector("#fa-train-com")?v.querySelector("#fa-train-com").value.trim():""});
     };
   });
 }
