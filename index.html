@@ -4142,6 +4142,70 @@ function reverrouiller(){
   S.deverrouille=false;
 }
 
+/* Valeur « Interrompu » de la colonne Statut des tâches (choix, référence ou texte) */
+function valeurInterrompuTache(){
+  const c=S.cfg; if(!c.tblTache || !c.colTacheStatut) return null;
+  const inf=infoCol(c.tblTache,c.colTacheStatut);
+  if(inf && inf.type.startsWith("Ref:")){
+    const map=S.refLabels[inf.refTable+"."+inf.refDisplay]||{};
+    const id=Object.keys(map).find(k=>/interromp/i.test(String(map[k])));
+    return id?Number(id):null;
+  }
+  const ch=(inf&&inf.choices)||[];
+  return ch.find(x=>/interromp/i.test(String(x))) || "Interrompu";
+}
+/* tâches encore actives d'une ligne (action, objectif ou projet) */
+function tachesActivesDe(r){
+  const c=S.cfg; let ts=[]; try{ ts=tachesDe(r); }catch(e){}
+  return ts.filter(t=>!statutInterrompu(c.tblTache,t,c.colTacheStatut));
+}
+/* un projet passé en Interrompu entraîne ses actions (MEO, objectifs) et toutes les tâches ;
+   une action passée en Interrompu entraîne ses tâches. valStatut : valeur « Interrompu » de la table principale */
+function actionsActivesDe(p){ return estProjet(p) ? actionsDe(p).filter(a=>!interrompu(a)) : []; }
+function cascadeInterrompu(lignesInterrompues,valStatut){
+  const c=S.cfg, v=valeurInterrompuTache(), out=[];
+  const acts=[], lignes=[];
+  lignesInterrompues.forEach(r=>{ lignes.push(r); actionsActivesDe(r).forEach(a=>{ if(!acts.some(x=>x.id===a.id)){ acts.push(a); lignes.push(a); } }); });
+  if(acts.length && c.colStatut){
+    const vs=valStatut!=null?valStatut:valeurInterrompuMain();
+    if(vs!=null) out.push(["BulkUpdateRecord",c.tblMain,acts.map(a=>a.id),{[c.colStatut]:acts.map(()=>vs)}]);
+  }
+  if(v!=null && c.tblTache && c.colTacheStatut){
+    const ids=[];
+    lignes.forEach(r=>tachesActivesDe(r).forEach(t=>{ if(!ids.includes(t.id)) ids.push(t.id); }));
+    if(ids.length) out.push(["BulkUpdateRecord",c.tblTache,ids,{[c.colTacheStatut]:ids.map(()=>v)}]);
+  }
+  return out;
+}
+function valeurInterrompuMain(){
+  const c=S.cfg, inf=infoCol(c.tblMain,c.colStatut);
+  if(inf && inf.type.startsWith("Ref:")){
+    const map=S.refLabels[inf.refTable+"."+inf.refDisplay]||{};
+    const id=Object.keys(map).find(k=>/interromp/i.test(String(map[k])));
+    return id?Number(id):null;
+  }
+  return ((inf&&inf.choices)||[]).find(x=>/interromp/i.test(String(x))) || "Interrompu";
+}
+function libelleValeur(tableId,colId,v){
+  const inf=infoCol(tableId,colId);
+  if(inf && inf.type.startsWith("Ref:")){ const map=S.refLabels[inf.refTable+"."+inf.refDisplay]||{}; return String(map[v]||""); }
+  return String(v==null?"":v);
+}
+/* actions déjà interrompues dont des tâches restent actives (contrôle Admin) */
+function interrompuesAvecTaches(){
+  const c=S.cfg; if(!c.tblTache || !c.colTacheStatut) return [];
+  return (S.data.main||[]).filter(r=>interrompu(r) && (tachesActivesDe(r).length || actionsActivesDe(r).length));
+}
+function nbSuiteInterrompu(l){ let n=0; l.forEach(r=>{ n+=tachesActivesDe(r).length; actionsActivesDe(r).forEach(a=>{ n+=1+tachesActivesDe(a).length; }); }); return n; }
+async function corrigerTachesInterrompues(){
+  const l=interrompuesAvecTaches();
+  if(!l.length){ toast("Aucune tâche active sous une action interrompue."); return; }
+  const n=nbSuiteInterrompu(l);
+  if(!await motDePasseValide("Mot de passe pour passer "+n+" action"+(n>1?"s et tâches":" ou tâche")+" en Interrompu :")) return;
+  try{ await grist.docApi.applyUserActions(cascadeInterrompu(l)); toast(n+" ligne"+(n>1?"s":"")+" passée"+(n>1?"s":"")+" en Interrompu"); await charger(); rendreListe(); if(S.projetSel) rendreProjet(); }
+  catch(e){ toast("Mise à jour impossible : "+e.message,true); }
+}
+
 async function enregistrerBrouillon(){
   const n=nbModifs();
   if(!n) return true;
@@ -4153,13 +4217,21 @@ async function enregistrerBrouillon(){
   });
   const actions=Object.keys(parLigne).map(k=>
     ["UpdateRecord",parLigne[k].t,parLigne[k].r,parLigne[k].champs]);
+  /* statut passé à Interrompu sur une ligne de la table principale : ses tâches suivent */
+  const cfgC=S.cfg, interrompues=Object.keys(parLigne).map(k=>parLigne[k])
+    .filter(x=>x.t===cfgC.tblMain && cfgC.colStatut && (cfgC.colStatut in x.champs) && /interromp/i.test(libelleValeur(x.t,cfgC.colStatut,x.champs[cfgC.colStatut])))
+    .map(x=>S.data.main.find(r=>r.id===x.r)).filter(Boolean);
+  const valI=interrompues.length?parLigne[Object.keys(parLigne).find(k=>parLigne[k].t===cfgC.tblMain&&parLigne[k].r===interrompues[0].id)].champs[cfgC.colStatut]:null;
+  const cascade=cascadeInterrompu(interrompues,valI);
+  const nbCascade=cascade.reduce((s2,x)=>s2+x[2].length,0);
+  actions.push(...cascade);
   const traces=tracesBrouillon();
   try{
     await appliquer(actions,traces);
     S.brouillon={};
     reverrouiller();
     majBarreBrouillon();
-    toast(n+" modification"+(n>1?"s":"")+" enregistrée"+(n>1?"s":""));
+    toast(n+" modification"+(n>1?"s":"")+" enregistrée"+(n>1?"s":"")+(nbCascade?" · "+nbCascade+" action"+(nbCascade>1?"s":"")+" ou tâche"+(nbCascade>1?"s":"")+" passée"+(nbCascade>1?"s":"")+" en Interrompu":""));
     await tout();
     return true;
   }catch(e){
@@ -18443,7 +18515,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="07/12/2026 · 13 h 15";
+const CONSOLE_VERSION="07/12/2026 · 15 h 20";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -18461,6 +18533,8 @@ function menuEditionsHtml(){
         it("","recap-notifs","🔒 Récapitulatif des notifications","mot de passe") : '')+
     (typeof autNbOccurrences==="function" && autNbOccurrences()
       ? it("","corr-auteur","🔒 Corriger les commentaires « AUTEUR » ("+autNbOccurrences()+")","mot de passe") : '')+
+    (typeof interrompuesAvecTaches==="function" && interrompuesAvecTaches().length
+      ? it("","ctrl-interr","🔒 Actions et tâches actives sous un élément interrompu ("+nbSuiteInterrompu(interrompuesAvecTaches())+")","mot de passe") : '')+
     (typeof objectifsACompleter==="function" && objectifsACompleter().length
       ? it("","ctrl-objcompl","🔒 Objectifs à compléter ("+objectifsACompleter().length+")","mot de passe") : '')+
     (typeof conflitsObjMeo==="function" && conflitsObjMeo().length
@@ -18484,6 +18558,7 @@ async function lancerEdition(id){
   if(id==="ctrl-nature"){ ouvrirCtrlNature(); return; }
   if(id==="ctrl-objmeo"){ ouvrirConflitsObjMeo(); return; }
   if(id==="ctrl-objcompl"){ ouvrirObjectifsACompleter(); return; }
+  if(id==="ctrl-interr"){ corrigerTachesInterrompues(); return; }
   if(id==="recap-notifs"){
     if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
     ouvrirRecapNotifs(); return;
