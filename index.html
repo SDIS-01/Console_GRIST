@@ -18443,7 +18443,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="07/12/2026 · 13 h 10";
+const CONSOLE_VERSION="07/12/2026 · 13 h 15";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22740,15 +22740,14 @@ function rendreP2A(){
   z.innerHTML='<div class="et-outils"><span class="et-lab">'+esc(mil.lib)+'</span>'+
       '<span class="et-lab" style="margin-left:14px">Regrouper par</span><select id="p2a-grp">'+
       [["groupement","Groupement"],["nature","Nature"]].map(([v,l])=>'<option value="'+v+'"'+(APP.p2a.grp===v?" selected":"")+'>'+l+'</option>').join("")+'</select>'+
-      '<span class="pv-seg" role="group" aria-label="Vue">'+[["tableau","Tableau"],["liste","Liste par projet"],["frise","Frise"]].map(([v,l])=>
+      '<span class="pv-seg" role="group" aria-label="Vue">'+[["tableau","Tableau"],["frise","Frise"]].map(([v,l])=>
         '<button type="button" data-p2av="'+v+'" class="'+((APP.p2a.vue||"tableau")===v?"on":"")+'">'+l+'</button>').join("")+'</span>'+
       '<span class="fil-esp"></span>'+
       '<button type="button" class="anx-pdf" id="p2a-revue" title="Revue PDF du P2A de l\'année choisie, regroupée par groupement ou par sponsor CODIR">📄 Revue P2A ▾</button>'+
       '<button type="button" class="anx-xl" id="p2a-xl">⬇ Excel</button></div>'+
     '<div class="kpi-app p2a-kpi">'+kpi(L.length,"inscriptions")+kpi(n.termine,"terminées","#4E7D2A")+kpi(n.encours,"en cours","#A2551A")+
       kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen (AV, MEO, objectifs)")+'</div>'+
-    (L.length && APP.p2a.vue==="liste" ? '<div class="pv-zone">'+p2aVueListe(groupes,cles)+'</div>'
-     : L.length && APP.p2a.vue==="frise" ? '<div class="pv-zone">'+p2aVueFrise(groupes,cles,String(progAnnee()))+'</div>'
+    (L.length && APP.p2a.vue==="frise" ? '<div class="pv-zone">'+p2aVueFrise(groupes,cles,String(progAnnee()))+'</div>'
      : L.length?'<div class="et-defil"><table class="app-table p2a-table"><thead><tr><th>Projet / action</th><th>Nature</th><th>Priorité</th><th>Groupement</th>'+
       '<th>Porteur</th><th>Échéance</th><th>Avancement</th><th>Statut</th></tr></thead><tbody>'+corps+'</tbody></table></div>'
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
