@@ -1094,6 +1094,7 @@ tbody tr.ligne-com:hover{background:transparent;}
 .vide b{display:block;color:var(--encre);margin-bottom:5px;}
 
 /* ---------- Boutons ---------- */
+.btn-obj{margin-left:6px;background:#2A9D8F!important;border-color:#2A9D8F!important;}
 .btn{
   background:var(--bleu);color:#fff;border:none;border-radius:var(--rayon);
   padding:7px 13px;font-weight:bold;
@@ -3318,11 +3319,11 @@ function idProjetPourAction(p){
   const v=lire(S.cfg.tblMain,p,S.cfg.colProjKey).trim();
   return (v.match(/^\S+/)||[""])[0].replace(/_+$/,"");
 }
-function prochainNumeroMEO(p){
-  const c=S.cfg;
+function prochainNumeroMEO(p,pref){
+  const c=S.cfg, re=new RegExp("_"+(pref||"MEO")+"(\\d+)","i");
   let max=0;
   actionsDe(p).forEach(a=>{
-    const m=txt(a[c.colActKey]).match(/_MEO(\d+)/i);
+    const m=txt(a[c.colActKey]).match(re);
     if(m) max=Math.max(max,Number(m[1]));
   });
   return String(max+1).padStart(2,"0");
@@ -3334,14 +3335,17 @@ async function renumeroterMEO(projetId){
   if(!colActKeySaisissable()) return false;
   const c=S.cfg, p=S.data.main.find(x=>x.id===Number(projetId));
   if(!p) return false;
-  const acts=actionsDe(p).map(a=>({a, m:txt(a[c.colActKey]).match(/_MEO(\d+)/i)})).filter(x=>x.m)
-    .sort((x,y)=>Number(x.m[1])-Number(y.m[1]) || x.a.id-y.a.id);
   const corresp=new Map(), actions=[];
-  acts.forEach((x,i)=>{
-    const ancien=txt(x.a[c.colActKey]), nouveau=ancien.replace(/_MEO\d+/i,"_MEO"+String(i+1).padStart(2,"0"));
-    if(nouveau===ancien) return;
-    corresp.set(ancien,nouveau);
-    actions.push(["UpdateRecord",c.tblMain,x.a.id,{[c.colActKey]:nouveau}]);
+  ["MEO","OBJ"].forEach(pref=>{                     // MEO01, MEO02… et OBJ01, OBJ02… numérotés séparément
+    const re=new RegExp("_"+pref+"(\\d+)","i");
+    const acts=actionsDe(p).map(a=>({a, m:txt(a[c.colActKey]).match(re)})).filter(x=>x.m)
+      .sort((x,y)=>Number(x.m[1])-Number(y.m[1]) || x.a.id-y.a.id);
+    acts.forEach((x,i)=>{
+      const ancien=txt(x.a[c.colActKey]), nouveau=ancien.replace(new RegExp("_"+pref+"\\d+","i"),"_"+pref+String(i+1).padStart(2,"0"));
+      if(nouveau===ancien) return;
+      corresp.set(ancien,nouveau);
+      actions.push(["UpdateRecord",c.tblMain,x.a.id,{[c.colActKey]:nouveau}]);
+    });
   });
   if(!actions.length) return false;
   /* liens texte : la valeur (ou chaque élément d'une liste) égale à un ancien identifiant est remplacée */
@@ -3365,8 +3369,9 @@ async function renumeroterMEO(projetId){
     return true;
   }catch(e){ toast("Renumérotation impossible : "+e.message,true); return false; }
 }
-function identifiantAction(p,intitule){
-  return idProjetPourAction(p)+"_MEO"+prochainNumeroMEO(p)+"_"+String(intitule||"").trim();
+function identifiantAction(p,intitule,pref){
+  pref=pref||"MEO";
+  return idProjetPourAction(p)+"_"+pref+prochainNumeroMEO(p,pref)+"_"+String(intitule||"").trim();
 }
 /* contrôle avant la saisie : sans identifiant de projet, on ne crée rien */
 function actionCreable(p){
@@ -3377,10 +3382,10 @@ function actionCreable(p){
   return false;
 }
 /* complète les champs d'une nouvelle action ; false si c'est impossible */
-function poserIdAction(champs,p,intitule){
+function poserIdAction(champs,p,intitule,pref){
   if(!colActKeySaisissable()) return true;
   if(!actionCreable(p)) return false;
-  champs[S.cfg.colActKey]=identifiantAction(p,intitule);
+  champs[S.cfg.colActKey]=identifiantAction(p,intitule,pref);
   return true;
 }
 
@@ -3461,7 +3466,10 @@ function editeurAxe(t,r){
 
 function natureDe(r){ return lire(S.cfg.tblMain,r,S.cfg.colNature).toUpperCase().trim(); }
 function estProjet(r){ const n=natureDe(r); return n==="AV"||n==="PEPS"; }
-function estAction(r){ return natureDe(r)==="MEO"; }
+function estAction(r){ const n=natureDe(r); return n==="MEO"||n==="OBJECTIF"; }
+/* objectif annuel : ligne d'action de nature « Objectif », rattachée à un projet PEPS ou AV */
+function estObjectif(r){ return natureDe(r)==="OBJECTIF"; }
+function natureLib(r){ const n=natureDe(r); return n==="OBJECTIF"?"Objectif":n; }
 function cleProjet(r){ return txt(r[S.cfg.colProjKey]); }
 
 /* une ligne est « interrompue » si sa colonne Statut vaut Interrompu */
@@ -4601,7 +4609,7 @@ function codeDecale(p){
   const c=S.cfg, nouveau=idProjetPourAction(p), nCode=codeNorm(lire(c.tblMain,p,c.colProjKey));
   if(!nouveau || !nCode) return null;
   const acts=actionsDe(p).map(a=>{
-    const id=txt(a[c.colActKey]), m=id.match(/^(.*?)(_MEO\d+.*)$/i);
+    const id=txt(a[c.colActKey]), m=id.match(/^(.*?)(_(?:MEO|OBJ)\d+.*)$/i);
     return m ? {a, id, prefixe:m[1], suite:m[2]} : null;
   }).filter(x=>x && codeNorm(x.prefixe) && codeNorm(x.prefixe)!==nCode);
   if(!acts.length) return null;
@@ -6615,6 +6623,7 @@ function vueActions(p){
   });
 
   let html='<div class="barre-actions"><button class="btn" id="add-action">+ Ajouter une action</button>'+
+    '<button class="btn btn-obj" id="add-obj" title="Objectif de l\'année, inscrit au P2A : il remplace les actions MEO au P2A de cette année">+ Objectif annuel</button>'+
     '<span style="color:var(--gris)">Les modifications sont enregistrées dans Grist à la sortie du champ.</span></div>'+
     barreFiltres("fa",f,porteurs,toutes.length,acts.length,"m-fa-action","Échéance",axesDe(toutes));
   if(!acts.length){
@@ -6690,6 +6699,7 @@ function vueActions(p){
     await ajouter(t,champs);
     await charger(); rendreListe(); rendreProjet();
   };
+  $("#add-obj").onclick=()=>ajouterObjectif(p);
   document.querySelectorAll("[data-sup]").forEach(b=>b.onclick=async()=>{
     if(!await confirmerSuppression("Supprimer définitivement cette action du document Grist ?")) return;
     await supprimer(t,Number(b.dataset.sup));
@@ -6697,6 +6707,83 @@ function vueActions(p){
     if(await renumeroterMEO(p.id)) await charger();
     rendreListe(); rendreProjet();
   });
+}
+
+/* --- Objectif annuel : ligne de nature « Objectif », inscrite au P2A de l'année --- */
+function valeurMillesimeP2A(an){
+  const m=MENUS["m-millesime"], v=m&&m.opts.map(o=>String(o[0])).find(x=>/p2a/i.test(x)&&x.indexOf(an)>=0);
+  return v||("P2A_"+an);
+}
+async function ajouterObjectif(p){
+  const c=S.cfg, t=c.tblMain;
+  if(!actionCreable(p)) return;
+  const infoN=infoCol(t,c.colNature);
+  if(infoN && infoN.type==="Choice" && (infoN.choices||[]).length && !infoN.choices.some(x=>String(x).toUpperCase()==="OBJECTIF")){
+    toast("Ajoutez d'abord le choix « Objectif » dans la colonne "+c.colNature+" de "+t+".",true); return; }
+  const an0=Number(progAnnee()), annees=[an0-1,an0,an0+1,an0+2].map(String);
+  const r=await feuilleAjout({titre:"Nouvel objectif annuel", sous:lire(t,p,c.colLibelle), libelle:"Objectif de l'année",
+    axe:axeOK(), projet:p, porteur:{t:t,col:c.colPorteur}, porteurDefaut:c.colPorteur?lire(t,p,c.colPorteur):"",
+    annees, annee:String(an0)});
+  if(!r) return;
+  const an=r.annee||String(an0);
+  const meo=actionsDe(p).filter(a=>!estObjectif(a) && millesimesDe(a).some(m=>String(m).indexOf(an)>=0));
+  if(meo.length && !confirm("Ce projet a "+meo.length+" action"+(meo.length>1?"s":"")+" MEO inscrite"+(meo.length>1?"s":"")+" au P2A "+an+
+      " : avec un objectif, "+(meo.length>1?"elles ne ressortiront":"elle ne ressortira")+" plus au P2A "+an+". Continuer ?")) return;
+  const champs={[c.colLibelle]:r.lib};
+  if(r.axe && axeOK()) champs[c.colAxe]=r.axe;
+  if(c.colDebut) champs[c.colDebut]=r.debut;
+  if(c.colEch)   champs[c.colEch]=r.fin;
+  if(r.porteur!=null && c.colPorteur) champs[c.colPorteur]=r.porteur;
+  if(infoN && infoN.type.startsWith("Ref:")){
+    const map=S.refLabels[infoN.refTable+"."+infoN.refDisplay]||{};
+    const id=Object.keys(map).find(k=>String(map[k]).toUpperCase()==="OBJECTIF");
+    if(!id){ toast("La valeur « Objectif » n'existe pas dans la table liée à la colonne "+c.colNature+".",true); return; }
+    champs[c.colNature]=Number(id);
+  }else champs[c.colNature]="Objectif";
+  if(c.colProjKey) champs[c.colProjKey]=p[c.colProjKey];
+  if(c.colMillesime){
+    const im=infoCol(t,c.colMillesime), v=valeurMillesimeP2A(an);
+    if(!im || im.type==="ChoiceList") champs[c.colMillesime]=["L",v];
+    else if(!im.type.startsWith("Ref")) champs[c.colMillesime]=v;
+  }
+  if(!poserIdAction(champs,p,r.lib,"OBJ")) return;
+  await ajouter(t,champs);
+  toast("Objectif "+an+" ajouté et inscrit au P2A "+an);
+  await charger(); rendreListe(); rendreProjet();
+}
+/* projets dont des MEO et des objectifs sont inscrits au P2A de la même année */
+function conflitsObjMeo(){
+  const out=[];
+  (S.data.main||[]).filter(estProjet).forEach(p=>{
+    const acts=actionsDe(p), obj=acts.filter(estObjectif);
+    if(!obj.length) return;
+    const ans=new Set(); obj.forEach(o=>millesimesDe(o).forEach(m=>(String(m).match(/\d{4}/g)||[]).forEach(a=>ans.add(a))));
+    ans.forEach(an=>{
+      const meo=acts.filter(a=>!estObjectif(a) && millesimesDe(a).some(m=>String(m).indexOf(an)>=0));
+      if(meo.length) out.push({p,an,meo,obj:obj.filter(o=>millesimesDe(o).some(m=>String(m).indexOf(an)>=0))});
+    });
+  });
+  return out;
+}
+async function ouvrirConflitsObjMeo(){
+  if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
+  const l=conflitsObjMeo();
+  if(!l.length){ toast("Aucun projet n'a de MEO et d'objectifs inscrits la même année."); return; }
+  if(!await motDePasseValide("Mot de passe pour le contrôle MEO / objectifs :")) return;
+  const c=S.cfg, v=document.createElement("div");
+  v.className="nr-voile";
+  v.innerHTML='<div class="nr-fen" role="dialog" aria-modal="true"><div class="nr-tete"><h2>MEO et objectifs inscrits la même année — '+l.length+'</h2>'+
+    '<button type="button" class="nr-x" aria-label="Fermer">✕</button></div><div class="cn-corps">'+
+    '<p class="cn-intro">Au P2A, les objectifs d\'un projet remplacent ses MEO de la même année : ces MEO ne ressortent pas. Retirez-leur le millésime P2A si elles n\'ont plus à y figurer.</p>'+
+    '<table class="cn-tab"><thead><tr><th>Projet</th><th>Année</th><th>Objectifs</th><th>MEO écartées du P2A</th><th></th></tr></thead><tbody>'+
+    l.map(x=>'<tr><td>'+esc(lire(c.tblMain,x.p,c.colLibelle))+'</td><td>'+x.an+'</td><td>'+x.obj.length+'</td><td class="cn-pb">'+
+      x.meo.map(a=>esc(decouperLibelleAction(lire(c.tblMain,a,c.colLibelle)).num||lire(c.tblMain,a,c.colLibelle))).join(", ")+'</td>'+
+      '<td><button type="button" class="btn-2" data-cn="'+x.p.id+'">Ouvrir</button></td></tr>').join("")+'</tbody></table></div></div>';
+  document.body.appendChild(v);
+  const fermer=()=>v.remove();
+  v.querySelector(".nr-x").onclick=fermer;
+  v.addEventListener("click",e=>{ if(e.target===v) fermer(); });
+  v.querySelectorAll("[data-cn]").forEach(b=>b.onclick=()=>{ fermer(); ouvrirFiche(S.data.main.find(r=>r.id===Number(b.dataset.cn)),"actions"); });
 }
 
 /* --- Tâches --- */
@@ -9189,14 +9276,14 @@ function anaTableauEcheances(A){
 /* « 2026_08_P_MEO1_Cadrer… » -> {num:"MEO1", texte:"Cadrer…"} ; sans numéro, le libellé entier */
 function decouperLibelleAction(lib){
   const s0=String(lib||"");
-  const m=s0.match(/^.*?M(?:EO|OE)[\s_-]*0*(\d+)[\s_:-]*/i);
+  const m=s0.match(/^.*?(M(?:EO|OE)|OBJ)[\s_-]*0*(\d+)[\s_:-]*/i);
   if(!m) return {num:"",texte:s0};
   const reste=s0.slice(m[0].length).trim();
-  return {num:"MEO"+m[1],texte:reste||s0};
+  return {num:(/^OBJ/i.test(m[1])?"OBJ":"MEO")+m[2],texte:reste||s0};
 }
 function anaNumeroMeo(lib){
-  const m=String(lib||"").match(/M(?:EO|OE)[\s_-]*0*(\d+)/i);
-  return m?"MEO"+m[1]:String(lib||"");
+  const m=String(lib||"").match(/(M(?:EO|OE)|OBJ)[\s_-]*0*(\d+)/i);
+  return m?(/^OBJ/i.test(m[1])?"OBJ":"MEO")+m[2]:String(lib||"");
 }
 function anaTexteEcheance(cal){
   if(cal.fin) return "Projet clôturé le "+dateVersFR(cal.fin);
@@ -18314,7 +18401,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="01/12/2026 · 18 h 05";
+const CONSOLE_VERSION="07/12/2026 · 11 h 00";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -18332,6 +18419,8 @@ function menuEditionsHtml(){
         it("","recap-notifs","🔒 Récapitulatif des notifications","mot de passe") : '')+
     (typeof autNbOccurrences==="function" && autNbOccurrences()
       ? it("","corr-auteur","🔒 Corriger les commentaires « AUTEUR » ("+autNbOccurrences()+")","mot de passe") : '')+
+    (typeof conflitsObjMeo==="function" && conflitsObjMeo().length
+      ? it("","ctrl-objmeo","🔒 MEO et objectifs la même année ("+conflitsObjMeo().length+")","mot de passe") : '')+
     (typeof incoherencesNature==="function" && incoherencesNature().length
       ? it("","ctrl-nature","🔒 Contrôle Nature / millésimes ("+incoherencesNature().length+")","mot de passe") : '')+
     (typeof hmNbSansProjet==="function" && hmNbSansProjet()
@@ -18349,6 +18438,7 @@ async function lancerEdition(id){
   if(id==="corr-auteur"){ autCorriger(); return; }
   if(id==="corr-hm"){ hmReparer(); return; }
   if(id==="ctrl-nature"){ ouvrirCtrlNature(); return; }
+  if(id==="ctrl-objmeo"){ ouvrirConflitsObjMeo(); return; }
   if(id==="recap-notifs"){
     if(!S.cfg.mdpHash){ toast("Aucun mot de passe n'est défini dans les réglages de la console : accès fermé.",true); return; }
     ouvrirRecapNotifs(); return;
@@ -22271,7 +22361,8 @@ function p2aInscrit(x,mil){
 function p2aLignes(ps,mil){
   const out=[];
   ps.forEach(p=>{
-    const as=actionsDe(p).filter(a=>p2aInscrit(a,mil));
+    const ins=actionsDe(p).filter(a=>p2aInscrit(a,mil));
+    const obj=ins.filter(estObjectif), as=obj.length?obj:ins;   // objectifs de l'année prioritaires sur les MEO
     if(as.length) as.forEach(a=>out.push({p,x:a,estAction:true}));
     else if(p2aInscrit(p,mil)) out.push({p,x:p,estAction:false});
   });
@@ -22342,7 +22433,7 @@ function rvLignes(){
   const c=S.cfg, mil=p2aMillesimes();
   const L=p2aLignes((S.data.main||[]).filter(estProjet),mil);
   return L.map(l=>{
-    const type=l.estAction?"MEO":(natureDe(l.x)==="PEPS"?"PEPS":"AV");
+    const type=l.estAction?(estObjectif(l.x)?"OBJ":"MEO"):(natureDe(l.x)==="PEPS"?"PEPS":"AV");
     const sp=(c.colSponsor?(lire(c.tblMain,l.x,c.colSponsor)||lire(c.tblMain,l.p,c.colSponsor)):"").trim();
     return {x:l.x, p:l.p, type, sponsor:sp, groupement:(lire(c.tblMain,l.p,c.colGroupement)||"").trim()};
   });
@@ -22352,8 +22443,9 @@ function revueP2AHtml(mode){
   const titreAn=mil.liste&&mil.liste.length===1 ? String(mil.liste[0]).replace(/_/g," ") : "P2A "+an;
   const date=dateDuJourFR();
   const R=rvLignes();
-  const av=R.filter(r=>r.type==="AV"), meo=R.filter(r=>r.type==="MEO"), peps=R.filter(r=>r.type==="PEPS");
-  const action=av.concat(meo);
+  const av=R.filter(r=>r.type==="AV"), meo=R.filter(r=>r.type==="MEO"), obj=R.filter(r=>r.type==="OBJ"), peps=R.filter(r=>r.type==="PEPS");
+  const action=av.concat(meo,obj);
+  const nbProjObj=new Set(obj.map(r=>r.p.id)).size;
   const nbPepsMeo=new Set(meo.map(r=>r.p.id)).size;
   const carte=(titre,sous,l,coul,fond,lMoy)=>{
     const n=rvComptes(l.map(r=>r.x)), m=rvMoy((lMoy||l).map(r=>r.x));
@@ -22371,8 +22463,11 @@ function revueP2AHtml(mode){
   let detail="";
   clesSec.forEach(k=>{
     const l=secs.get(k);
-    const nAV=l.filter(r=>r.type==="AV").length, nP=l.filter(r=>r.type==="PEPS").length+new Set(l.filter(r=>r.type==="MEO").map(r=>r.p.id)).size, nM=l.filter(r=>r.type==="MEO").length;
-    const resume=[nAV?nAV+" AV":"",nP?nP+" PEPS":"",nM?nM+" MEO":""].filter(Boolean).join(" · ");
+    const parents=[...new Map(l.filter(r=>r.type==="MEO"||r.type==="OBJ").map(r=>[r.p.id,r.p])).values()];
+    const nAV=l.filter(r=>r.type==="AV").length+parents.filter(q=>natureDe(q)!=="PEPS").length,
+          nP=l.filter(r=>r.type==="PEPS").length+parents.filter(q=>natureDe(q)==="PEPS").length,
+          nM=l.filter(r=>r.type==="MEO").length, nO=l.filter(r=>r.type==="OBJ").length;
+    const resume=[nAV?nAV+" AV":"",nP?nP+" PEPS":"",nM?nM+" MEO":"",nO?nO+" objectif"+(nO>1?"s":""):""].filter(Boolean).join(" · ");
     const autres=[...new Set(l.map(r=>mode==="sponsor"?r.groupement:r.sponsor).filter(Boolean))];
     const unique=autres.length===1 && l.every(r=>(mode==="sponsor"?r.groupement:r.sponsor)===autres[0]);
     const libAutre=mode==="sponsor"?"Groupement":"Sponsor";
@@ -22381,19 +22476,19 @@ function revueP2AHtml(mode){
       (unique?'<span class="rv-sa">'+libAutre+' : '+esc(autres[0])+'</span>':'')+'<span class="rv-sm">Avct moyen <b>'+(m==null?"—":rvNombre(m,1)+" %")+'</b></span></div></td></tr>';
     /* unités : lignes AV / PEPS sans MEO, et blocs PEPS + MEO */
     const unites=[];
-    l.filter(r=>r.type!=="MEO").forEach(r=>unites.push({code:rvCode(r.x), lignes:[r]}));
+    l.filter(r=>r.type!=="MEO"&&r.type!=="OBJ").forEach(r=>unites.push({code:rvCode(r.x), lignes:[r]}));
     const blocs=new Map();
-    l.filter(r=>r.type==="MEO").forEach(r=>{ if(!blocs.has(r.p.id)) blocs.set(r.p.id,{code:rvCode(r.p), p:r.p, lignes:[]}); blocs.get(r.p.id).lignes.push(r); });
+    l.filter(r=>r.type==="MEO"||r.type==="OBJ").forEach(r=>{ if(!blocs.has(r.p.id)) blocs.set(r.p.id,{code:rvCode(r.p), p:r.p, lignes:[]}); blocs.get(r.p.id).lignes.push(r); });
     blocs.forEach(b=>unites.push(b));
     unites.sort((a,b)=>cmpCode(a.code,b.code));
     const ligne=r=>{
-      const x=r.x, meoNum=r.type==="MEO"?(decouperLibelleAction(lire(c.tblMain,x,c.colActKey)||"").num||decouperLibelleAction(lire(c.tblMain,x,c.colLibelle)).num||"MEO"):"";
-      const lib=r.type==="MEO"?(decouperLibelleAction(lire(c.tblMain,x,c.colLibelle)).texte||lire(c.tblMain,x,c.colLibelle)):rvIntitule(x);
+      const x=r.x, meoNum=(r.type==="MEO"||r.type==="OBJ")?(decouperLibelleAction(lire(c.tblMain,x,c.colActKey)||"").num||decouperLibelleAction(lire(c.tblMain,x,c.colLibelle)).num||"MEO"):"";
+      const lib=(r.type==="MEO"||r.type==="OBJ")?(decouperLibelleAction(lire(c.tblMain,x,c.colLibelle)).texte||lire(c.tblMain,x,c.colLibelle)):rvIntitule(x);
       const e=Number(x[c.colEch])||null;
       const autre=mode==="sponsor"?r.groupement:r.sponsor;
       return '<tr class="rv-l"><td><span class="rv-type t-'+r.type.toLowerCase()+'">'+r.type+'</span></td>'+
-        '<td class="rv-code">'+(r.type==="MEO"?esc(meoNum):(rvCode(x)?esc(rvCode(x)):'<i>s. n°</i>'))+'</td>'+
-        '<td class="rv-lib">'+esc(lib)+'</td><td>'+rvPrio(x,r.type==="MEO"?r.p:null)+'</td>'+
+        '<td class="rv-code">'+((r.type==="MEO"||r.type==="OBJ")?esc(meoNum):(rvCode(x)?esc(rvCode(x)):'<i>s. n°</i>'))+'</td>'+
+        '<td class="rv-lib">'+esc(lib)+'</td><td>'+rvPrio(x,(r.type==="MEO"||r.type==="OBJ")?r.p:null)+'</td>'+
         '<td class="rv-por">'+esc(lire(c.tblMain,x,c.colPorteur)||"—")+(!unique&&autre?'<small>'+libAutre+' : '+esc(autre)+'</small>':'')+'</td>'+
         '<td class="rv-ech">'+(e?dateVersFR(e):'<i>à définir</i>')+'</td><td>'+rvStatut(x)+'</td><td>'+rvAvct(x)+'</td><td class="rv-com">'+rvDernierCom(x)+'</td></tr>';
     };
@@ -22401,8 +22496,9 @@ function revueP2AHtml(mode){
     unites.forEach(u=>{
       if(u.p){
         const mm=rvMoy(u.lignes.map(r=>r.x));
-        corps+='<tr class="rv-bloc"><td><span class="rv-type t-peps">PEPS</span></td><td class="rv-code">'+esc(u.code||"s. n°")+'</td>'+
-          '<td colspan="5"><b>'+esc(rvIntitule(u.p))+'</b><span class="rv-dec"> · projet décliné en '+u.lignes.length+' MEO</span></td>'+
+        const natP=natureDe(u.p)==="PEPS"?"PEPS":"AV", nbo=u.lignes.filter(r=>r.type==="OBJ").length;
+        corps+='<tr class="rv-bloc"><td><span class="rv-type t-'+natP.toLowerCase()+'">'+natP+'</span></td><td class="rv-code">'+esc(u.code||"s. n°")+'</td>'+
+          '<td colspan="5"><b>'+esc(rvIntitule(u.p))+'</b><span class="rv-dec"> · '+(nbo?nbo+' objectif'+(nbo>1?'s':'')+' '+esc(an):'projet décliné en '+u.lignes.length+' MEO')+'</span></td>'+
           '<td colspan="2"><div class="rv-av"><div class="rv-av-b"><i style="width:'+Math.round(mm||0)+'%;background:'+couleurAvctHex(mm==null?null:Math.round(mm),false)+'"></i></div><b>moy. '+(mm==null?"—":rvNombre(mm,1)+" %")+'</b></div></td></tr>';
         u.lignes.sort((a,b)=>String(lire(c.tblMain,a.x,c.colActKey)||lire(c.tblMain,a.x,c.colLibelle)).localeCompare(String(lire(c.tblMain,b.x,c.colActKey)||lire(c.tblMain,b.x,c.colLibelle)),"fr",{numeric:true}));
         u.lignes.forEach(r=>{ corps+=ligne(r); });
@@ -22418,7 +22514,7 @@ body{font-family:"Open Sans",Tahoma,Verdana,sans-serif;color:#1f2633;font-size:8
 .rv-h{display:flex;gap:14px;align-items:center;margin-bottom:8px}.rv-h img{height:46px}
 .rv-h h1{margin:0;font-size:19pt;color:#1f2a44}.rv-h .s{color:#5b6372;font-size:9pt;margin-top:2px}
 .rv-intro{border-left:4px solid #C0504D;background:#FBF3EE;padding:7px 12px;margin:6px 0 10px;font-size:9pt}
-.rv-cartes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.rv-cartes{display:grid;grid-template-columns:repeat(${obj.length?5:4},1fr);gap:10px;margin-bottom:14px}
 .rv-carte{border:1px solid #e1e4ea;border-top:4px solid;border-radius:6px;padding:8px 10px}
 .rv-ct{font-weight:bold;font-size:11pt}.rv-cs{color:#6b7280;font-size:7.8pt}
 .rv-cn{display:flex;justify-content:space-between;align-items:flex-end}.rv-cn>b{font-size:22pt;line-height:1.1}
@@ -22436,7 +22532,7 @@ h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8
 .rv-lib{font-weight:600}.rv-code{color:#5b6372;font-size:7.8pt}.rv-code i,.rv-ech i,.rv-vide{color:#9aa1ad}
 .rv-por small{display:block;color:#8a909b;font-size:7pt}
 .rv-type{display:inline-block;color:#fff;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
-.t-av{background:#3D5A80}.t-peps{background:#E07B39}.t-meo{background:#7B5EA7}
+.t-av{background:#3D5A80}.t-peps{background:#E07B39}.t-meo{background:#7B5EA7}.t-obj{background:#2A9D8F}
 .rv-prio{display:inline-block;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
 .rv-prio.p1{background:#C0504D;color:#fff}.rv-prio.p2{background:#FFCC00;color:#4a3b00}.rv-prio.p3{background:#d7e3f4;color:#2c4a75}.rv-prio.pa{background:#eceef2;color:#4a5160}
 .rv-st{display:inline-block;border:1px solid;border-radius:10px;padding:0 6px;font-size:7.3pt;white-space:nowrap}
@@ -22446,12 +22542,13 @@ h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8
 .rv-bloc td{background:#F1ECF7;vertical-align:middle}.rv-dec{color:#6b5a8a;font-size:8pt}`;
   return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Revue '+esc(titreAn)+'</title><style>'+css+'</style></head><body>'+
     '<div class="rv-h"><img src="'+IMG_LOGO_SDIS+'" alt=""><div><h1>Revue du '+esc(titreAn)+'</h1><div class="s">Programme annuel d\'actions · édition du '+date+' · '+
-      action.length+' action'+(action.length>1?'s':'')+' au P2A ('+av.length+' AV + '+meo.length+' MEO) · '+peps.length+' projet'+(peps.length>1?'s':'')+' PEPS sans MEO</div></div></div>'+
-    '<div class="rv-intro">Le '+esc(titreAn)+' se compose des <b>actions AV</b> et des <b>actions de mise en œuvre (MEO)</b> déclinées des projets PEPS. Le détail réunit, pour chaque '+
+      action.length+' action'+(action.length>1?'s':'')+' au P2A ('+av.length+' AV + '+meo.length+' MEO'+(obj.length?' + '+obj.length+' objectif'+(obj.length>1?'s':''):'')+') · '+peps.length+' projet'+(peps.length>1?'s':'')+' PEPS sans MEO'+(obj.length?' ni objectif':'')+'</div></div></div>'+
+    '<div class="rv-intro">Le '+esc(titreAn)+' se compose des <b>actions AV</b>, des <b>actions de mise en œuvre (MEO)</b> déclinées des projets PEPS et des <b>objectifs annuels</b> fixés aux projets ; les objectifs d\'un projet remplacent ses MEO pour l\'année. Le détail réunit, pour chaque '+
       (mode==="sponsor"?'sponsor CODIR':'groupement')+', ses actions AV, ses projets PEPS et leurs MEO.</div>'+
-    '<div class="rv-cartes">'+carte(esc(titreAn),"AV + MEO ; moyenne hors interrompus, PEPS sans MEO compté comme une MEO",action,"#E07B39","#FFF8EC",action.concat(peps))+
+    '<div class="rv-cartes">'+carte(esc(titreAn),(obj.length?"AV + MEO + objectifs":"AV + MEO")+" ; moyenne hors interrompus, PEPS sans MEO compté comme une MEO",action,"#E07B39","#FFF8EC",action.concat(peps))+
       carte("Actions AV","actions annuelles hors PEPS",av,"#3D5A80")+
       carte("MEO","issues de "+nbPepsMeo+" projet"+(nbPepsMeo>1?"s":"")+" PEPS",meo,"#7B5EA7")+
+      (obj.length?carte("Objectifs annuels","sur "+nbProjObj+" projet"+(nbProjObj>1?"s":"")+" PEPS ou AV",obj,"#2A9D8F"):'')+
       carte("Projets PEPS sans MEO","MEO à décliner",peps,"#E07B39")+'</div>'+
     '<h2>Détail par '+(mode==="sponsor"?'sponsor CODIR':'groupement')+'</h2><div class="rv-h2s">Actions AV, projets PEPS et leurs MEO réunis par '+(mode==="sponsor"?'sponsor CODIR':'groupement')+'</div>'+
     (detail||'<p>Aucune inscription au '+esc(titreAn)+'.</p>')+'</body></html>';
@@ -22510,7 +22607,7 @@ function rendreP2A(){
       : libelleProjetHtml(lire(c.tblMain,x,c.colLibelle));
     return '<tr class="'+(l.estAction?"p2a-act":"p2a-pj")+'" data-p="'+l.p.id+'"'+(l.estAction?' data-a="'+x.id+'"':'')+'>'+
       '<td class="app-nom">'+(l.estAction?'':liseret(l.p))+lib+'</td>'+
-      '<td>'+esc(natureDe(x))+'</td><td>'+pastillePriorite(lire(c.tblMain,x,c.colPriorite)||(l.estAction?lire(c.tblMain,l.p,c.colPriorite):""))+'</td>'+
+      '<td>'+esc(natureLib(x))+'</td><td>'+pastillePriorite(lire(c.tblMain,x,c.colPriorite)||(l.estAction?lire(c.tblMain,l.p,c.colPriorite):""))+'</td>'+
       '<td>'+esc(lire(c.tblMain,l.p,c.colGroupement))+'</td><td>'+esc(lire(c.tblMain,x,c.colPorteur))+'</td>'+
       '<td class="'+(e&&e<aujourdHuiUTC()&&etat(x)!=="termine"?"app-ret":"")+'">'+(e?dateVersFR(e):"—")+'</td>'+
       '<td>'+barreAppHtml(x)+'</td><td>'+statutAppHtml(x)+'</td></tr>';
@@ -22537,7 +22634,7 @@ function rendreP2A(){
       '<button type="button" class="anx-pdf" id="p2a-revue" title="Revue PDF du P2A de l\'année choisie, regroupée par groupement ou par sponsor CODIR">📄 Revue P2A ▾</button>'+
       '<button type="button" class="anx-xl" id="p2a-xl">⬇ Excel</button></div>'+
     '<div class="kpi-app p2a-kpi">'+kpi(L.length,"inscriptions")+kpi(n.termine,"terminées","#4E7D2A")+kpi(n.encours,"en cours","#A2551A")+
-      kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen (AV et MEO)")+'</div>'+
+      kpi(n.afaire,"à engager","#C0504D")+(n.interrompu?kpi(n.interrompu,"interrompues","#55554F"):"")+kpi(moy==null?"—":moy+" %","avancement moyen (AV, MEO, objectifs)")+'</div>'+
     (L.length?'<div class="et-defil"><table class="app-table p2a-table"><thead><tr><th>Projet / action</th><th>Nature</th><th>Priorité</th><th>Groupement</th>'+
       '<th>Porteur</th><th>Échéance</th><th>Avancement</th><th>Statut</th></tr></thead><tbody>'+corps+'</tbody></table></div>'
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
@@ -22590,7 +22687,7 @@ async function p2aExcel(L,mil){
     margins:{left:0.7,right:0.7,top:0.75,bottom:0.75,header:0.2,footer:0.2},printTitlesRow:"1:1"};
   ws.headerFooter={oddHeader:"&C"+String(mil.lib).replace(/_/g," ")+" - "+dj};
   /* tri : groupement (vides à la fin), puis PEPS, actions MEO (sous leur projet), AV ; puis par identifiant */
-  const rangN={PEPS:0,MEO:1,AV:2};
+  const rangN={PEPS:0,MEO:1,OBJECTIF:1,AV:2};
   const grp=l=>lire(c.tblMain,l.p,c.colGroupement)||"";
   const tri=L.slice().sort((a,b)=>{
     const ga=grp(a), gb=grp(b);
@@ -22611,7 +22708,7 @@ async function p2aExcel(L,mil){
   lignes.forEach(l=>{
     const x=l.x, av=pct(x[c.colAvancement]), e=Number(x[c.colEch])||null;
     const prio=lire(c.tblMain,x,c.colPriorite)||"", statut=lire(c.tblMain,x,c.colStatut)||"", inter=interrompu(x);
-    const row=ws.addRow([lire(c.tblMain,l.p,c.colLibelle), l.estAction?lire(c.tblMain,x,c.colLibelle):"", natureDe(x),
+    const row=ws.addRow([lire(c.tblMain,l.p,c.colLibelle), l.estAction?lire(c.tblMain,x,c.colLibelle):"", natureLib(x),
       prio, grp(l), lire(c.tblMain,x,c.colPorteur), e?new Date(e*1000):null, av==null?null:av/100, statut,
       p2aInstancesTexte(l)||null, p2aABudget(l)?"Budget":null]);
     row.eachCell({includeEmpty:true},(cl,k)=>{
@@ -23092,13 +23189,14 @@ function feuilleAjout(o){
     v.innerHTML='<div class="mb-feuille mb-form" style="max-width:520px;margin:auto;'+
       'border-radius:10px">'+
       '<h3>'+esc(o.titre)+'</h3>'+(o.sous?'<p class="sous">'+esc(o.sous)+'</p>':'')+
+      (o.annees?'<label>Année du P2A</label><select id="fa-an">'+o.annees.map(a=>'<option'+(a===o.annee?' selected':'')+'>'+a+'</option>').join("")+'</select>':'')+
       '<label>'+esc(o.libelle)+'</label><textarea id="fa-lib"></textarea>'+
       (o.axe?'<label>Axe <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></label>'+
         '<input type="text" id="fa-axe" list="dl-axes-ajout" autocomplete="off">'+listeAxesHtml("dl-axes-ajout",o.projet):'')+
       (o.porteur&&o.porteur.col?'<label>Porteur</label>'+champOuvert(o.porteur.t,o.porteur.col,"fa-nv-porteur"):'')+
       '<label>Date de début</label>'+champDateFR('id="fa-debut"','',dateDuJourFR())+
       '<label>'+esc(o.libelleFin||"Échéance prévue")+'</label>'+
-        champDateFR('id="fa-fin"','','')+
+        champDateFR('id="fa-fin"','',o.annee?"31/12/"+o.annee:'')+
       '<button class="btn" id="fa-ok">Ajouter</button>'+
       '<button class="btn-2" id="fa-annuler" style="width:100%;margin-top:9px;'+
         'padding:10px">Annuler</button></div>';
@@ -23107,6 +23205,9 @@ function feuilleAjout(o){
     v.onclick=e=>{ if(e.target===v) fermer(null); };
     v.querySelector("#fa-annuler").onclick=()=>fermer(null);
     v.querySelector("#fa-lib").focus();
+    if(o.porteurDefaut){ const ip=v.querySelector("#fa-nv-porteur"); if(ip && "value" in ip) ip.value=o.porteurDefaut; }
+    const san=v.querySelector("#fa-an");
+    if(san) san.onchange=()=>{ const f=v.querySelector("#fa-fin"); if(f) f.value="31/12/"+san.value; };
     v.querySelector("#fa-ok").onclick=()=>{
       const lib=v.querySelector("#fa-lib").value.trim();
       if(!lib){ toast("Saisissez un libellé.",true); return; }
@@ -23119,7 +23220,7 @@ function feuilleAjout(o){
       if(f<d){ toast("La date de fin précède la date de début.",true); return; }
       const ax=v.querySelector("#fa-axe");
       const po=o.porteur&&o.porteur.col&&v.querySelector("#fa-nv-porteur")?valeurOuverte("fa-nv-porteur",o.porteur.t,o.porteur.col):null;
-      fermer({lib,debut:d,fin:f,axe:ax?ax.value.trim():"",porteur:(po===0||po==="")?null:po});
+      fermer({lib,debut:d,fin:f,axe:ax?ax.value.trim():"",porteur:(po===0||po==="")?null:po,annee:san?san.value:null});
     };
   });
 }
@@ -24776,7 +24877,7 @@ const CONFIG = {
         avancement:"Avancement",
         nature:    "Nature"
     },
-    natures: { affichees:["PEPS","AV"], puce:["MEO"] },     // MEO via la puce « Actions MEO »
+    natures: { affichees:["PEPS","AV"], puce:["MEO","OBJECTIF"] },     // MEO via la puce « Actions MEO »
     /* filtres, dans l'ordre d'affichage ; colonne "__projet" = projet de rattachement (calculé) */
     filtres: [
         {libelle:"Projet",        colonne:"__projet",       type:"multi"},
@@ -26350,10 +26451,10 @@ function nomAction(r, mappings){
 /* « 2026_08_P_MEO1_Cadrer… » -> {num:"MEO1", texte:"Cadrer…"} ; sans numéro, le libellé entier */
 function decouperLibelleAction(lib){
     const s0=String(lib||"")
-    const m=s0.match(/^.*?M(?:EO|OE)[\s_-]*0*(\d+)[\s_:-]*/i)
+    const m=s0.match(/^.*?(M(?:EO|OE)|OBJ)[\s_-]*0*(\d+)[\s_:-]*/i)
     if(!m) return {num:"",texte:s0}
     const reste=s0.slice(m[0].length).trim()
-    return {num:"MEO"+m[1],texte:reste||s0}
+    return {num:(/^OBJ/i.test(m[1])?"OBJ":"MEO")+m[2],texte:reste||s0}
 }
 function trierAxes(l){ return l.sort((a,b)=>a.localeCompare(b,"fr",{numeric:true,sensitivity:"base"})) }
 function recState(r, mappings){ return mappings.state ? displayValue(r[mappings.state]).trim() : "" }
@@ -28380,7 +28481,7 @@ function origineProjet(cleProjet){
   if (!ctx._origines){
     ctx._origines = new Map();
     ctx.lignes.forEach(l => {
-      if (texte(T, l, "Nature").toUpperCase() === "MEO") return;
+      if (texte(T, l, "Nature").toUpperCase().replace("OBJECTIF","MEO") === "MEO") return;
       const cle = texte(T, l, "ID_Projet_Action_AV"), o = origineBrute(T, l);
       if (cle && o && !ctx._origines.has(cle)) ctx._origines.set(cle, o);
     });
@@ -28408,7 +28509,7 @@ function lireAction(ligne){
     priorite: texte(T, ligne, "Priorité", "Priorite"),
     axe: texte(T, ligne, "Axe"),
     origine: origineBrute(T, ligne)
-      || (texte(T, ligne, "Nature").toUpperCase() === "MEO"
+      || (texte(T, ligne, "Nature").toUpperCase().replace("OBJECTIF","MEO") === "MEO"
           ? origineProjet(texte(T, ligne, "ID_Projet_Action_AV")) : ""),
     echeance: formatDate(ctx.brut(ligne, "Ech_Prev", "Ech.prev", "Echeance")),
     echeanceDate: dateDe(ctx.brut(ligne, "Ech_Prev", "Ech.prev", "Echeance")),
@@ -28568,7 +28669,7 @@ function rattachements(ligneGroupement, code, libelleGroupement){
     const memeGroupement = v => v && (v === code || v === libelleGroupement);
     ctxDe(reglages.tAction).lignes.forEach(l => {
       if (!memeGroupement(texte(reglages.tAction, l, "Groupement"))) return;
-      if (texte(reglages.tAction, l, "Nature").toUpperCase() === "MEO") actions.add(l.id);
+      if (texte(reglages.tAction, l, "Nature").toUpperCase().replace("OBJECTIF","MEO") === "MEO") actions.add(l.id);
       else projets.add(l.id);
     });
     ctxDe(reglages.tTache).lignes.forEach(l => {
@@ -28588,7 +28689,7 @@ function rattachements(ligneGroupement, code, libelleGroupement){
   projets.forEach(id => {
     const l = ctxA.parId.get(id);
     if (!l) return;
-    if (texte(reglages.tAction, l, "Nature").toUpperCase() === "MEO") actionsOk.add(id);
+    if (texte(reglages.tAction, l, "Nature").toUpperCase().replace("OBJECTIF","MEO") === "MEO") actionsOk.add(id);
     else projetsOk.add(id);
   });
 
@@ -28603,7 +28704,7 @@ function rattachementsTous(){
   const TA = reglages.tAction;
   const projets = new Set(), actions = new Set();
   ctxDe(TA).lignes.forEach(l => {
-    if (texte(TA, l, "Nature").toUpperCase() === "MEO") actions.add(l.id);
+    if (texte(TA, l, "Nature").toUpperCase().replace("OBJECTIF","MEO") === "MEO") actions.add(l.id);
     else projets.add(l.id);
   });
   const ids = t => new Set(ctxDe(t).lignes.map(l => l.id));
@@ -28615,7 +28716,7 @@ function rattachementsTous(){
 function tousLesProjets(){
   const TA = reglages.tAction, res = new Set();
   ctxDe(TA).lignes.forEach(l => {
-    if (texte(TA, l, "Nature").toUpperCase() === "MEO") return;
+    if (texte(TA, l, "Nature").toUpperCase().replace("OBJECTIF","MEO") === "MEO") return;
     const cle = texte(TA, l, "ID_Projet_Action_AV");
     if (cle) res.add(cle);
   });
@@ -28680,7 +28781,7 @@ function construireEtat(code, sansProjetSeul){
   const projetsDuCollab = new Set();
   if (f.collaborateur && f.modeCollab === "complet"){
     ctxA.lignes.forEach(l => {
-      if (texte(TA, l, "Nature").toUpperCase() === "MEO") return;
+      if (texte(TA, l, "Nature").toUpperCase().replace("OBJECTIF","MEO") === "MEO") return;
       if (texte(TA, l, "Porteur") !== f.collaborateur) return;
       const cle = texte(TA, l, "ID_Projet_Action_AV");
       if (cle) projetsDuCollab.add(cle);
@@ -28691,7 +28792,7 @@ function construireEtat(code, sansProjetSeul){
       idsTaches = new Set(idsTaches);
       ctxA.lignes.forEach(l => {
         if (!projetsDuCollab.has(texte(TA, l, "ID_Projet_Action_AV"))) return;
-        if (texte(TA, l, "Nature").toUpperCase() === "MEO") idsActions.add(l.id);
+        if (texte(TA, l, "Nature").toUpperCase().replace("OBJECTIF","MEO") === "MEO") idsActions.add(l.id);
         else idsProjets.add(l.id);
       });
       ctxT.lignes.forEach(l => {
@@ -28704,7 +28805,7 @@ function construireEtat(code, sansProjetSeul){
   const projetsParCle = new Map(), actionsParCle = new Map();
   ctxA.lignes.forEach(l => {
     const a = lireAction(l);
-    if (a.nature === "MEO"){ if (a.cleAction) actionsParCle.set(a.cleAction, a); }
+    if (a.nature === "MEO" || a.nature === "OBJECTIF"){ if (a.cleAction) actionsParCle.set(a.cleAction, a); }
     else if (a.cleProjet) projetsParCle.set(a.cleProjet, a);
   });
 
@@ -29716,7 +29817,7 @@ function projetsPepsAv(){
   const res = [];
   ctxDe(TA).lignes.forEach(l => {
     const a = lireAction(l);
-    if (a.nature === "MEO" || !a.cleProjet) return;
+    if (a.nature === "MEO" || a.nature === "OBJECTIF" || !a.cleProjet) return;
     res.push(Object.assign({ a }, rattachementSponsor(l, a)));
   });
   return res;
