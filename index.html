@@ -1115,13 +1115,23 @@ tbody tr.ligne-com:hover{background:transparent;}
 .pv-obj{background:#E1F5EE;color:#085041}.pv-meo{background:#EEEDFE;color:#3C3489}.pv-peps{background:#FAECE7;color:#712B13}.pv-av{background:#E6F1FB;color:#0C447C}
 span.pv-av{display:flex;align-items:center;gap:6px;font-size:12.5px;background:none;color:inherit}
 .pv-br{display:block;flex:1;height:6px;background:#eceef2;border-radius:3px;overflow:hidden}.pv-br i{display:block;height:100%}
-.pv-frise{display:grid;grid-template-columns:90px repeat(6,minmax(0,1fr));gap:8px;align-items:start}
+.pv-frise{display:grid;grid-template-columns:120px repeat(6,minmax(0,1fr));gap:8px;align-items:start}
 .pv-fh{font-size:12.5px;color:var(--gris);font-weight:bold;padding:4px 2px;border-bottom:2px solid var(--trait)}
 .pv-fg{font-weight:bold;font-size:13.5px;color:#3c4a6b;padding-top:8px}
 .pv-fc{min-height:30px;padding-top:6px;border-top:1px dashed #e3e6ec}
 .pv-carte{background:#fff;border:1px solid var(--trait);border-radius:8px;padding:7px 8px;margin-bottom:7px;font-size:13px;line-height:1.35;cursor:pointer}
 .pv-carte small{display:block;font-size:11.5px;color:var(--gris)}.pv-carte .pv-inst{color:#2A6F97}.pv-carte .pv-br{margin-top:5px}
-.pv-manque{border-color:#F0B35B;border-width:2px}
+.pv-titre{font-weight:bold;color:#1f2a44}
+.pv-pastille{display:inline-block;font-size:11px;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:4px;padding:0 5px;margin:3px 0 1px}
+.pv-retard{border-left:3px solid #C0392B}.pv-retard-leg{display:inline-block;width:4px;height:12px;background:#C0392B;margin-left:10px}
+.pv-av2{display:flex;align-items:center;gap:6px;margin-top:5px}.pv-av2 .pv-br{margin-top:0!important}.pv-av2 b{font-size:11.5px;color:#3c4a6b;min-width:34px;text-align:right}
+.pv-fn{float:right;font-size:11px;font-weight:bold;background:#eef1f6;color:#3c4a6b;border-radius:8px;padding:0 7px}
+.pv-auj{background:#F3F8FD}.pv-fh.pv-auj{border-bottom-color:#2A6F97;color:#2A6F97}.pv-auj-leg{display:inline-block;width:14px;height:10px;background:#E3EEF9;border-radius:2px;margin-left:10px}
+.pv-plier{border:0;background:none;font:inherit;font-weight:bold;color:#3c4a6b;cursor:pointer;padding:0;text-align:left}
+.pv-fg small{display:block;font-weight:normal;font-size:11.5px;color:var(--gris);margin-top:2px}
+.pv-plie{min-height:22px}.pv-nb{display:inline-block;font-size:12px;font-weight:bold;color:#3c4a6b;background:#eef1f6;border-radius:8px;padding:1px 8px}
+.pv-filtre{display:flex;align-items:center;gap:10px;margin:0 0 10px}.pv-filtre .pv-seg{margin-left:0}
+.pv-tout{border:1px solid var(--trait);background:#fff;border-radius:6px;font-size:12px;padding:4px 10px;cursor:pointer;color:#3c4a6b}
 .pv-carte .pv-projet{color:#3c4a6b;background:#f4f6fa;border-radius:4px;padding:2px 5px;margin:4px 0 2px}
 .pv-leg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gris);margin-top:12px;flex-wrap:wrap}
 .pv-manque-leg{display:inline-block;width:14px;height:10px;border:2px solid #F0B35B;border-radius:3px;margin-left:10px}
@@ -2351,6 +2361,17 @@ tr.et-implique>td{background:#fffcf5}
 .rv-lien{font-size:11px;font-weight:400;border-radius:4px;padding:0 6px;border:1px solid;line-height:1.6;white-space:nowrap}
 .rv-lien-mec{color:#1d5e74;border-color:#9cc9d8;background:#eef7fa}.rv-lien-pap{color:#7a4b12;border-color:#e2c08f;background:#fcf5ea}
 .pv-carte .rv-liens{margin:3px 0}.pv-carte .rv-lien{font-size:10px}
+.obj-tab-c{border-left:4px solid #2A9D8F;padding:6px 12px 10px}
+.obj-tab{width:100%;table-layout:fixed;border-collapse:collapse}
+.obj-tab th{font-size:11.5px;text-align:left;color:var(--gris);padding:6px;border-bottom:1px solid var(--trait)}
+.obj-tab td{padding:6px;border-bottom:1px solid #eceef2;vertical-align:middle;font-size:13px}
+.obj-lib{font-weight:bold}
+.obj-repli{display:block;border:0;background:none;padding:2px 0 0;font-size:12px;color:#5b6372;cursor:pointer}.obj-repli:hover{color:#2A9D8F}
+.obj-det td{background:#f7faf9;font-size:12px}
+.obj-lien{border:0;background:none;color:#2A6F97;font-size:12px;cursor:pointer;margin-right:8px}
+.obj-warn{font-size:12px;color:#8a5300;font-weight:bold}
+.obj-inst{font-size:12.5px;color:#2A6F97}
+.obj-synth{font-size:13px;color:var(--gris)}.obj-synth b{color:#8a5300}
 .obj-carte{border-left:4px solid #2A9D8F}
 .obj-tete{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .pastille-obj{display:inline-block;font-size:11px;font-weight:bold;background:#E1F5EE;color:#085041;border-radius:4px;padding:1px 6px;margin-right:6px}
@@ -6889,30 +6910,36 @@ function vueObjectifs(p){
     '<span style="color:var(--gris)">Avancement saisi à la main ; les tâches et MEO rattachées sont indiquées pour information.</span></div>';
   if(!colAv) h+='<div class="carte obj-alerte">La colonne « '+esc(c.colObjAvct||"Avancement_Objectif")+' » n\'existe pas encore dans '+esc(t)+' : l\'avancement affiché est celui calculé par Grist.</div>';
   if(!objs.length) h+='<div class="carte"><div class="vide"><b>Aucun objectif'+(S.fObjAn?' pour '+esc(S.fObjAn):'')+'</b>Ajoutez un objectif annuel avec le bouton ci-dessus.</div></div>';
-  objs.forEach(o=>{
-    const inf=p2aInfosAction({x:o,p}), R=objRattaches(o,p);
-    const av=colAv?pct(o[colAv]):pct(o[c.colAvancement]);
-    const ch=(l,v)=>'<div class="champ"><label>'+l+'</label>'+v+'</div>';
-    h+='<div class="carte obj-carte" data-obj="'+o.id+'"><div class="obj-tete">'+
-      '<button type="button" class="lien-action" data-ouvrir="'+o.id+'" title="Ouvrir l\'objectif"><span class="pastille-obj">'+esc(objNum(o))+'</span><span class="lib-action">'+esc(inf.lib||"(sans libellé)")+'</span></button>'+
-      pastillesP2AAction(o)+'<span class="fil-esp"></span>'+
-      '<button class="btn-sup" data-sup="'+o.id+'" title="Supprimer l\'objectif">✕</button></div>'+
-      '<div class="grille obj-grille">'+
-        ch("Statut",c.colStatut?editeur(t,o,c.colStatut):"—")+
-        ch("Porteur",editeur(t,o,c.colPorteur))+
-        ch("Échéance",editeur(t,o,c.colEch))+
-        ch("Instance",'<div class="fige">'+esc(inf.inst||"—")+'</div>')+
-        ch("Avancement",colAv?champAvct(t,o,colAv,av,interrompu(o))+'<div class="obj-saisie">À saisir manuellement – pas de calcul automatique</div>':'<div class="fige" style="'+styleAvct(av,interrompu(o))+'">'+(av==null?"—":av+" %")+'</div>')+
-      '</div>'+
-      '<div class="obj-liens"><label>Rattachés (pour information)</label><div>'+
+  else{
+    S.objOuverts=S.objOuverts||new Set();
+    const avs=objs.map(o=>colAv?pct(o[colAv]):pct(o[c.colAvancement])).filter(v=>v!=null);
+    const nManque=objs.filter(o=>{ const f=p2aInfosAction({x:o,p}); return !f.ech||!f.inst; }).length;
+    h=h.replace('<span style="color:var(--gris)">Avancement saisi à la main ; les tâches et MEO rattachées sont indiquées pour information.</span>',
+      '<span class="obj-synth">'+objs.length+' objectif'+(objs.length>1?'s':'')+(avs.length?' · moyenne '+Math.round(avs.reduce((a,b)=>a+b,0)/avs.length)+' %':'')+(nManque?' · <b>'+nManque+' à compléter</b>':'')+'</span>');
+    h+='<div class="carte obj-tab-c"><table class="obj-tab"><colgroup><col style="width:34%"><col style="width:12%"><col style="width:15%"><col style="width:11%"><col style="width:13%"><col style="width:12%"><col style="width:3%"></colgroup>'+
+      '<thead><tr><th>Objectif</th><th>Statut</th><th>Porteur</th><th>Échéance</th><th>Instance</th><th title="À saisir manuellement – pas de calcul automatique">Avancement ✎</th><th></th></tr></thead><tbody>';
+    objs.forEach(o=>{
+      const inf=p2aInfosAction({x:o,p}), R=objRattaches(o,p), nR=R.ta.length+R.me.length, ouvert=S.objOuverts.has(o.id);
+      const av=colAv?pct(o[colAv]):pct(o[c.colAvancement]);
+      const resume=nR?[R.ta.length?R.ta.length+' tâche'+(R.ta.length>1?'s':''):'',R.me.length?R.me.length+' MEO':''].filter(Boolean).join(' · ')+' rattaché'+(nR>1?'es':'e'):'';
+      h+='<tr class="obj-l" data-obj="'+o.id+'"><td><button type="button" class="lien-action" data-ouvrir="'+o.id+'" title="Ouvrir l\'objectif"><span class="pastille-obj">'+esc(objNum(o))+'</span><span class="lib-action obj-lib">'+esc(inf.lib||"(sans libellé)")+'</span></button>'+
+        ((lienT||lienM)?'<button type="button" class="obj-repli" data-obj-repli="'+o.id+'">'+(nR?(ouvert?'▾ ':'▸ ')+resume:'+ Rattacher')+'</button>':'')+'</td>'+
+        '<td>'+(c.colStatut?editeur(t,o,c.colStatut):"—")+'</td>'+
+        '<td>'+editeur(t,o,c.colPorteur)+'</td>'+
+        '<td>'+editeur(t,o,c.colEch)+'</td>'+
+        '<td class="obj-inst">'+(inf.inst?esc(inf.inst):'<span class="obj-warn">⚠ à compléter</span>')+'</td>'+
+        '<td>'+(colAv?champAvct(t,o,colAv,av,interrompu(o)):'<div class="fige" style="'+styleAvct(av,interrompu(o))+'">'+(av==null?"—":av+" %")+'</div>')+'</td>'+
+        '<td><button class="btn-sup" data-sup="'+o.id+'" title="Supprimer l\'objectif">✕</button></td></tr>';
+      if(ouvert || (!nR && S.objOuverts.has(o.id))) h+='<tr class="obj-det"><td colspan="7">'+
         R.ta.map(x=>'<span class="obj-chip">☑ '+esc(ltSansLien(lire(c.tblTache,x,c.colTacheLibelle))||"(tâche)")+'<button type="button" data-detache-t="'+x.id+'" title="Détacher">✕</button></span>').join("")+
-        R.me.map(x=>'<span class="obj-chip">◆ '+esc(decouperLibelleAction(lire(t,x,c.colLibelle)).num||"")+' '+esc(decouperLibelleAction(lire(t,x,c.colLibelle)).texte||lire(t,x,c.colLibelle))+'<button type="button" data-detache-m="'+x.id+'" title="Détacher">✕</button></span>').join("")+
-        (!R.ta.length&&!R.me.length?'<span class="obj-vide">Aucune tâche ni MEO rattachée.</span>':'')+
-        (lienT?'<button type="button" class="btn-2 obj-add" data-lier-t="'+o.id+'">+ Tâche</button>':'')+
-        (lienM?'<button type="button" class="btn-2 obj-add" data-lier-m="'+o.id+'">+ MEO</button>':'')+
-        (!lienT||!lienM?'<span class="obj-vide">'+[!lienM?'colonne « '+esc(c.colObjLien)+' » de '+esc(t):'',!lienT?'colonne « '+esc(c.colTacheObj)+' » de '+esc(c.tblTache||"la table des tâches"):''].filter(Boolean).join(" et ")+' à créer pour rattacher.</span>':'')+
-      '</div><div class="obj-note">Sans effet sur l\'avancement de l\'objectif.</div></div></div>';
-  });
+        R.me.map(x=>{ const d=decouperLibelleAction(lire(t,x,c.colLibelle)); return '<span class="obj-chip">◆ '+esc(d.num||"")+' '+esc(d.texte||lire(t,x,c.colLibelle))+'<button type="button" data-detache-m="'+x.id+'" title="Détacher">✕</button></span>'; }).join("")+
+        (lienT?'<button type="button" class="obj-lien" data-lier-t="'+o.id+'">+ Tâche</button>':'')+
+        (lienM?'<button type="button" class="obj-lien" data-lier-m="'+o.id+'">+ MEO</button>':'')+
+        '<span class="obj-vide">pour information</span></td></tr>';
+    });
+    h+='</tbody></table><div class="obj-note">✎ Avancement à saisir manuellement – pas de calcul automatique. Les tâches et MEO rattachées n\'ont pas d\'effet sur l\'avancement.'+
+      ((!lienT||!lienM)?' '+[!lienM?'Colonne « '+esc(c.colObjLien)+' » de '+esc(t):'',!lienT?'colonne « '+esc(c.colTacheObj)+' » de '+esc(c.tblTache||"la table des tâches"):''].filter(Boolean).join(" et ")+' à créer pour rattacher.':'')+'</div></div>';
+  }
   $("#corps").innerHTML=h;
   brancherEditeurs();
   $("#add-obj").onclick=()=>ajouterObjectif(p);
@@ -6922,6 +6949,8 @@ function vueObjectifs(p){
     if(!await confirmerSuppression("Supprimer définitivement cet objectif du document Grist ?")) return;
     await supprimer(t,Number(b.dataset.sup)); await charger(); if(await renumeroterMEO(p.id)) await charger(); rendreListe(); rendreProjet();
   });
+  document.querySelectorAll("#corps [data-obj-repli]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const id=Number(b.dataset.objRepli);
+    if(S.objOuverts.has(id)) S.objOuverts.delete(id); else S.objOuverts.add(id); vueObjectifs(p); });
   document.querySelectorAll("#corps [data-detache-t]").forEach(b=>b.onclick=()=>objLier(c.tblTache,Number(b.dataset.detacheT),c.colTacheObj,0));
   document.querySelectorAll("#corps [data-detache-m]").forEach(b=>b.onclick=()=>objLier(t,Number(b.dataset.detacheM),c.colObjLien,0));
   document.querySelectorAll("#corps [data-lier-t]").forEach(b=>b.onclick=()=>{
@@ -18645,7 +18674,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 16 h 25";
+const CONSOLE_VERSION="08/12/2026 · 17 h 05";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22928,27 +22957,45 @@ function p2aVueListe(groupes,cles){
   return h||'<div class="app-vide">Aucune action MEO ni objectif inscrit.</div>';
 }
 function p2aVueFrise(groupes,cles,an){
-  const c=S.cfg, A=Number(an);
+  const c=S.cfg, A=Number(an), typ=APP.p2a.type||"tous";
+  APP.p2a.replies=APP.p2a.replies||new Set();
   const col=o=>{ if(!o.ech) return 0; const d=new Date(o.ech*1000), y=d.getUTCFullYear();
     if(y<A) return 1; if(y>A) return 5; return 1+Math.floor(d.getUTCMonth()/3); };
-  const tetes=["À dater","T1 "+an,"T2 "+an,"T3 "+an,"T4 "+an,"Après "+an];
-  let h='<div class="pv-frise"><div></div>'+tetes.map(t=>'<div class="pv-fh">'+t+'</div>').join("");
-  let rien=true;
+  const auj=new Date(), qAuj=auj.getUTCFullYear()===A ? 1+Math.floor(auj.getUTCMonth()/3) : -1, tAuj=aujourdHuiUTC();
+  const garder=l=>typ==="tous" || (typ==="obj"?estObjectif(l.x):!estObjectif(l.x));
+  /* répartition préalable : compteurs par colonne et par groupement */
+  const parG=new Map(), tot=[0,0,0,0,0,0];
   cles.forEach(k=>{
-    const acts=groupes.get(k).filter(l=>l.estAction); if(!acts.length) return; rien=false;
     const cases=[[],[],[],[],[],[]];
-    acts.forEach(l=>{ const o=p2aInfosAction(l); cases[col(o)].push({l,o}); });
-    h+='<div class="pv-fg">'+esc(k)+'</div>'+cases.map((cs,i)=>'<div class="pv-fc">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(({l,o})=>{
-      const manque=o.obj&&(!o.ech||!o.inst);
-      return '<div class="pv-carte'+(manque?' pv-manque':'')+'" data-p="'+l.p.id+'" data-a="'+l.x.id+'">'+p2aBadge(o.obj)+esc(o.lib)+
-        '<small class="pv-projet">'+(rvCode(l.p)?'<b>'+esc(rvCode(l.p))+'</b> ':'')+esc(rvIntitule(l.p))+'</small>'+rvLiensAnnexes(l.p)+
-        '<small>'+esc(o.porteur)+'</small>'+
-        (o.inst?'<small class="pv-inst">Instance : '+esc(o.inst)+'</small>':'')+
-        (o.ech&&(i===1&&new Date(o.ech*1000).getUTCFullYear()<A||i===5)?'<small class="pv-alerte">'+dateVersFR(o.ech)+'</small>':'')+
-        '<span class="pv-br"><i style="width:'+Math.max(0,Math.min(100,o.av||0))+'%;background:'+couleurAvctHex(o.av,o.inter)+'"></i></span></div>'; }).join("")+'</div>').join("");
+    groupes.get(k).filter(l=>l.estAction && garder(l)).forEach(l=>{ const o=p2aInfosAction(l); const i=col(o); cases[i].push({l,o}); tot[i]++; });
+    if(cases.some(x=>x.length)) parG.set(k,cases);
   });
-  h+='</div><div class="pv-leg">'+p2aBadge(true)+'Objectif annuel '+p2aBadge(false)+'Action de mise en œuvre <span class="pv-manque-leg"></span>À compléter (échéance ou instance)</div>';
-  return rien?'<div class="app-vide">Aucune action MEO ni objectif inscrit.</div>':h;
+  const tetes=["À dater","T1 "+an,"T2 "+an,"T3 "+an,"T4 "+an,"Après "+an];
+  const seg='<div class="pv-filtre"><span class="pv-seg" role="group" aria-label="Type">'+[["tous","Objectifs et MEO"],["obj","Objectifs"],["meo","MEO"]].map(([v,l])=>
+    '<button type="button" data-p2at="'+v+'" class="'+(typ===v?"on":"")+'">'+l+'</button>').join("")+'</span>'+
+    '<button type="button" class="pv-tout" data-p2a-plier="'+(APP.p2a.replies.size?"ouvrir":"plier")+'">'+(APP.p2a.replies.size?"Tout déplier":"Tout replier")+'</button></div>';
+  let h=seg+'<div class="pv-frise"><div></div>'+tetes.map((t,i)=>'<div class="pv-fh'+(i===qAuj?' pv-auj':'')+'">'+t+'<span class="pv-fn">'+tot[i]+'</span></div>').join("");
+  const carte=({l,o})=>{
+    const lib=String(o.lib||"").replace(/^\d{4}_+/,"");
+    const manque=o.obj?[!o.ech?"échéance":"",!o.inst?"instance":""].filter(Boolean):[];
+    const retard=o.ech && o.ech<tAuj && etatDe(l.x)!=="termine" && !o.inter;
+    return '<div class="pv-carte'+(retard?' pv-retard':'')+'" data-p="'+l.p.id+'" data-a="'+l.x.id+'">'+p2aBadge(o.obj)+'<b class="pv-titre">'+esc(lib)+'</b>'+
+      (manque.length?'<span class="pv-pastille">⚠ '+manque.join(" et ")+' à compléter</span>':'')+
+      '<small class="pv-projet">'+(rvCode(l.p)?'<b>'+esc(rvCode(l.p))+'</b> ':'')+esc(rvIntitule(l.p))+'</small>'+rvLiensAnnexes(l.p)+
+      '<small>'+esc(o.porteur)+'</small>'+
+      (o.inst?'<small class="pv-inst">Instance : '+esc(o.inst)+'</small>':'')+
+      (retard?'<small class="pv-alerte">En retard · '+dateVersFR(o.ech)+'</small>':'')+
+      '<span class="pv-av2"><span class="pv-br"><i style="width:'+Math.max(0,Math.min(100,o.av||0))+'%;background:'+couleurAvctHex(o.av,o.inter)+'"></i></span><b>'+(o.av==null?"–":o.av+" %")+'</b></span></div>';
+  };
+  parG.forEach((cases,k)=>{
+    const tout=cases.flat(), nO=tout.filter(x=>x.o.obj).length, nM=tout.length-nO, plie=APP.p2a.replies.has(k);
+    h+='<div class="pv-fg"><button type="button" class="pv-plier" data-p2a-g="'+esc(k)+'" aria-expanded="'+(!plie)+'">'+(plie?'▸':'▾')+' '+esc(k)+'</button>'+
+      '<small>'+[nO?nO+' OBJ':'',nM?nM+' MEO':''].filter(Boolean).join(' · ')+'</small></div>'+
+      cases.map((cs,i)=>'<div class="pv-fc'+(i===qAuj?' pv-auj':'')+(plie?' pv-plie':'')+'">'+
+        (plie?(cs.length?'<span class="pv-nb">'+cs.length+'</span>':''):cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(carte).join(""))+'</div>').join("");
+  });
+  h+='</div><div class="pv-leg">'+p2aBadge(true)+'Objectif annuel '+p2aBadge(false)+'Action de mise en œuvre <span class="pv-pastille">⚠</span>échéance ou instance à compléter <span class="pv-retard-leg"></span>En retard'+(qAuj>0?' <span class="pv-auj-leg"></span>Trimestre en cours':'')+'</div>';
+  return parG.size?h:seg+'<div class="app-vide">Aucune action MEO ni objectif inscrit.</div>';
 }
 
 function rendreP2A(){
@@ -23022,6 +23069,10 @@ function rendreP2A(){
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
   $("#p2a-grp").onchange=e=>{ APP.p2a.grp=e.target.value; rendreP2A(); };
   z.querySelectorAll("[data-p2av]").forEach(b=>b.onclick=()=>{ APP.p2a.vue=b.dataset.p2av; rendreP2A(); });
+  z.querySelectorAll("[data-p2at]").forEach(b=>b.onclick=()=>{ APP.p2a.type=b.dataset.p2at; rendreP2A(); });
+  z.querySelectorAll("[data-p2a-g]").forEach(b=>b.onclick=()=>{ const k=b.dataset.p2aG, R=APP.p2a.replies; if(R.has(k)) R.delete(k); else R.add(k); rendreP2A(); });
+  z.querySelectorAll("[data-p2a-plier]").forEach(b=>b.onclick=()=>{ if(b.dataset.p2aPlier==="ouvrir") APP.p2a.replies=new Set();
+    else APP.p2a.replies=new Set([...z.querySelectorAll("[data-p2a-g]")].map(x=>x.dataset.p2aG)); rendreP2A(); });
   z.querySelectorAll(".pv-zone [data-p]").forEach(el=>el.onclick=e=>{
     e.stopPropagation();
     const p=S.data.main.find(r=>r.id===Number(el.dataset.p)); if(!p) return;
