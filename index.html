@@ -6500,8 +6500,8 @@ function vueSynthese(p){
       (c.colSponsor?ch("Sponsor CODIR",lect(c.colSponsor)):"")+
       ch("Statut",lect(c.colStatut))+
       ch("Avancement",avct)+
-      (c.colSup&&infoCol(t,c.colSup)?ch(libelleColonne(t,c.colSup),lect(c.colSup),!(c.colSup2&&infoCol(t,c.colSup2))):"")+
-      (c.colSup2&&infoCol(t,c.colSup2)?ch(libelleColonne(t,c.colSup2),lect(c.colSup2),!(c.colSup&&infoCol(t,c.colSup))):"")+
+      (c.colSup&&infoCol(t,c.colSup)?ch("MEC 2023",lect(c.colSup),true):"")+
+      (c.colSup2&&infoCol(t,c.colSup2)?ch("PAPRIPACT",lect(c.colSup2),true):"")+
     '</div></div>'+
     '<div class="carte'+(ouvert?" carte-ouverte":"")+'"><h2>Calendrier</h2><div class="grille">'+
       ch("Date de début",date(c.colDebut))+
@@ -18641,7 +18641,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 15 h 50";
+const CONSOLE_VERSION="08/12/2026 · 15 h 55";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
