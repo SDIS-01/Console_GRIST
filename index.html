@@ -2344,6 +2344,10 @@ tr.et-implique>td{background:#fffcf5}
 .jc-part b{font-weight:600;color:#5a6478}
 .jf-reu .jf-tete b{color:#002395}
 .jf-reu input[type=text]{width:100%;box-sizing:border-box}
+.rv-liens{margin-top:3px;display:flex;flex-wrap:wrap;gap:4px}.rv-liens-in{display:inline-flex;margin:0 0 0 8px;vertical-align:middle}
+.rv-lien{font-size:11px;font-weight:400;border-radius:4px;padding:0 6px;border:1px solid;line-height:1.6;white-space:nowrap}
+.rv-lien-mec{color:#1d5e74;border-color:#9cc9d8;background:#eef7fa}.rv-lien-pap{color:#7a4b12;border-color:#e2c08f;background:#fcf5ea}
+.pv-carte .rv-liens{margin:3px 0}.pv-carte .rv-lien{font-size:10px}
 </style>
 </head>
 <body>
@@ -2717,6 +2721,7 @@ const DEF = {
   colPJ:"Pièce_Jointe",
   colMillesime:"Millesime_P2A",
   colSup:"MEC_2023",
+  colSup2:"PAPRIPACT",
   colJournalTexte:"Journal_bord",
   /* historique des modifications faites depuis le widget */
   tblHm:"", colHmLien:"ID_Projet_Action_AV", colHmDate:"Date", colHmAuteur:"Auteur",
@@ -2774,7 +2779,8 @@ const CHAMPS_REGLAGES = [
     ["colDebut","Date de début"],["colEch","Échéance prévue"],["colFin","Date de fin"],
     ["colPJ","Pièces jointes"],
     ["colMillesime","Millésime P2A (un ou plusieurs)"],
-    ["colSup","Champ complémentaire de l'identité"],
+    ["colSup","Lien MEC 2023 (champ complémentaire de l'identité)"],
+    ["colSup2","Lien PAPRIPACT (champ complémentaire de l'identité)"],
     ["colJournalTexte","Journal de bord (colonne texte)"]
   ]},
   {bloc:"Table des tâches", tableKey:"tblTache", champs:[
@@ -3170,7 +3176,7 @@ async function lireTable(tableId){
 function refsAffichees(){
   const c=S.cfg;
   return [
-    [c.tblMain,["colPorteur","colGroupement","colPriorite","colSponsor","colStatut","colNature","colLibelle","colSup","colMillesime"]],
+    [c.tblMain,["colPorteur","colGroupement","colPriorite","colSponsor","colStatut","colNature","colLibelle","colSup","colSup2","colMillesime"]],
     [c.tblTache,["colTachePorteur","colTacheStatut","colTacheLibelle"]],
     [c.tblJournal,["colJnlAuteur","colJnlNature","colJnlAction","colJnlCollab","colJnlReponse"]],
     [c.tblInstance,["colInsLibelle","colInsHisto","colInsType","colInsRapporteur","colInsAction"]],
@@ -6475,7 +6481,8 @@ function vueSynthese(p){
       (c.colSponsor?ch("Sponsor CODIR",lect(c.colSponsor)):"")+
       ch("Statut",lect(c.colStatut))+
       ch("Avancement",avct)+
-      (c.colSup?ch(libelleColonne(t,c.colSup),lect(c.colSup),true):"")+
+      (c.colSup&&infoCol(t,c.colSup)?ch(libelleColonne(t,c.colSup),lect(c.colSup),!(c.colSup2&&infoCol(t,c.colSup2))):"")+
+      (c.colSup2&&infoCol(t,c.colSup2)?ch(libelleColonne(t,c.colSup2),lect(c.colSup2),!(c.colSup&&infoCol(t,c.colSup))):"")+
     '</div></div>'+
     '<div class="carte'+(ouvert?" carte-ouverte":"")+'"><h2>Calendrier</h2><div class="grille">'+
       ch("Date de début",date(c.colDebut))+
@@ -13694,6 +13701,7 @@ function nSommaireIdentite(ctx){
     ["Sponsor CODIR",c.colSponsor?lire(t,p,c.colSponsor):""],
     ["Groupement",lire(t,p,c.colGroupement)]];
   if(c.colSup) champs.push([libelleColonneBrut(t,c.colSup),lire(t,p,c.colSup)]);
+  if(c.colSup2 && infoCol(t,c.colSup2)) champs.push([libelleColonneBrut(t,c.colSup2),lire(t,p,c.colSup2)]);
   if(c.colMillesime) champs.push(["Millésime P2A",lire(t,p,c.colMillesime)]);
   champs.push(["Début",nDateFR(p[c.colDebut])],["Échéance",nDateFR(p[c.colEch])],
     ["Fin",nDateFR(p[c.colFin])||"—"],["Avancement",av==null?"—":av+" %"]);
@@ -18516,7 +18524,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 14 h 20";
+const CONSOLE_VERSION="08/12/2026 · 15 h 15";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22559,6 +22567,61 @@ function rvLignes(){
     return {x:l.x, p:l.p, type, sponsor:sp, groupement:(lire(c.tblMain,l.p,c.colGroupement)||"").trim()};
   });
 }
+/* liens d'un projet avec la MEC 2023 et le PAPRIPACT (repères de la revue P2A) */
+/* MEC : catégorie (Recommandation_Rappel) ; PAPRIPACT : colonne Origine.
+   Les tables sont chargées avant l'impression (RV_ANX) ; à défaut, la référence brute. */
+const RV_ANX={mec:null,pap:null,t:0};
+async function rvChargerAnnexes(){
+  RV_ANX.t=Date.now();
+  for(const k of ["mec","pap"]){
+    try{
+      const T=await anxTable(anxNomTable(k)), D=Object.assign({},T.data);
+      /* colonnes Référence de la table annexe : on remplace l'identifiant par le texte affiché */
+      for(const col of T.colsTable){
+        const m=String(col.type||"").match(/^Ref(List)?:(.+)$/); if(!m || !(col.colId in D)) continue;
+        const vis=T.colsByRef[col.visibleCol]; if(!vis) continue;
+        try{
+          const R=await anxTable(m[2]), j=new Map(R.data.id.map((id,i)=>[id,R.data[vis.colId]?R.data[vis.colId][i]:""]));
+          D[col.colId]=D[col.colId].map(v=>Array.isArray(v)&&v[0]==="L"?["L"].concat(v.slice(1).map(x=>j.get(x)??"")):(typeof v==="number"&&v?(j.get(v)??""):v));
+        }catch(e){}
+      }
+      RV_ANX[k]=D;
+    }catch(e){ RV_ANX[k]=null; }
+  }
+}
+function rvTexteCellule(v){
+  if(v==null) return "";
+  if(Array.isArray(v)) return v[0]==="L"?v.slice(1).map(rvTexteCellule).filter(Boolean).join(", "):"";
+  return String(v).trim();
+}
+function rvInfoAnnexe(k,p,col){
+  const c=S.cfg, inf=infoCol(c.tblMain,col), brut=p[col], D=RV_ANX[k];
+  const champInfo=k==="mec"?["Recommandation_Rappel","Recommandation","Rappel"]:["Origine"];
+  const champCle=k==="mec"?["ID_MEC_2023","MEC_2023"]:["Action_PAPRIPACT","ID_PAPRIPACT","Action"];
+  const repli=String(lire(c.tblMain,p,col)||"").trim();
+  if(!D || !D.id) return repli?[repli]:[];
+  const ci=champInfo.find(x=>x in D), cc=champCle.find(x=>x in D);
+  if(!ci) return repli?[repli]:[];
+  let idx=[];
+  if(inf && /^Ref(List)?:/.test(inf.type)){
+    const ids=Array.isArray(brut)&&brut[0]==="L"?brut.slice(1):(brut?[brut]:[]);
+    idx=ids.map(id=>D.id.indexOf(Number(id))).filter(i=>i>=0);
+  } else if(cc && repli){
+    const cles=repli.split(/[,;\n]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+    idx=D.id.map((_,i)=>i).filter(i=>cles.includes(String(rvTexteCellule(D[cc][i])).toLowerCase()));
+  }
+  const vals=[...new Set(idx.map(i=>rvTexteCellule(D[ci][i])).filter(Boolean))];
+  return vals.length?vals:(repli?[repli]:[]);
+}
+function rvLiensAnnexes(p){
+  const c=S.cfg, t=c.tblMain, out=[];
+  [[c.colSup,"MEC 2023","mec"],[c.colSup2,"PAPRIPACT","pap"]].forEach(([col,lib,k])=>{
+    if(!col || !p || !infoCol(t,col)) return;
+    const vals=rvInfoAnnexe(k,p,col);
+    vals.forEach(v=>out.push('<span class="rv-lien rv-lien-'+k+'"><b>'+lib+'</b> · '+esc(v)+'</span>'));
+  });
+  return out.length?'<div class="rv-liens">'+out.join("")+'</div>':'';
+}
 function revueP2AHtml(mode){
   const c=S.cfg, an=progAnnee(), mil=p2aMillesimes();
   const titreAn=mil.liste&&mil.liste.length===1 ? String(mil.liste[0]).replace(/_/g," ") : "P2A "+an;
@@ -22609,7 +22672,7 @@ function revueP2AHtml(mode){
       const autre=mode==="sponsor"?r.groupement:r.sponsor;
       return '<tr class="rv-l"><td><span class="rv-type t-'+r.type.toLowerCase()+'">'+r.type+'</span></td>'+
         '<td class="rv-code">'+((r.type==="MEO"||r.type==="OBJ")?esc(meoNum):(rvCode(x)?esc(rvCode(x)):'<i>s. n°</i>'))+'</td>'+
-        '<td class="rv-lib">'+esc(lib)+'</td><td>'+rvPrio(x,(r.type==="MEO"||r.type==="OBJ")?r.p:null)+'</td>'+
+        '<td class="rv-lib">'+esc(lib)+((r.type==="MEO"||r.type==="OBJ")?'':rvLiensAnnexes(x))+'</td><td>'+rvPrio(x,(r.type==="MEO"||r.type==="OBJ")?r.p:null)+'</td>'+
         '<td class="rv-por">'+esc(lire(c.tblMain,x,c.colPorteur)||"—")+(!unique&&autre?'<small>'+libAutre+' : '+esc(autre)+'</small>':'')+'</td>'+
         '<td class="rv-ech">'+(e?dateVersFR(e):'<i>à définir</i>')+'</td><td>'+rvStatut(x)+'</td><td>'+rvAvct(x)+'</td><td class="rv-com">'+rvDernierCom(x)+'</td></tr>';
     };
@@ -22619,7 +22682,7 @@ function revueP2AHtml(mode){
         const mm=rvMoy(u.lignes.map(r=>r.x));
         const natP=natureDe(u.p)==="PEPS"?"PEPS":"AV", nbo=u.lignes.filter(r=>r.type==="OBJ").length;
         corps+='<tr class="rv-bloc"><td><span class="rv-type t-'+natP.toLowerCase()+'">'+natP+'</span></td><td class="rv-code">'+esc(u.code||"s. n°")+'</td>'+
-          '<td colspan="5"><b>'+esc(rvIntitule(u.p))+'</b><span class="rv-dec"> · '+(nbo?nbo+' objectif'+(nbo>1?'s':'')+' '+esc(an):'projet décliné en '+u.lignes.length+' MEO')+'</span></td>'+
+          '<td colspan="5"><b>'+esc(rvIntitule(u.p))+'</b>'+rvLiensAnnexes(u.p).replace('<div class="rv-liens">','<div class="rv-liens rv-liens-in">')+'<span class="rv-dec"> · '+(nbo?nbo+' objectif'+(nbo>1?'s':'')+' '+esc(an):'projet décliné en '+u.lignes.length+' MEO')+'</span></td>'+
           '<td colspan="2"><div class="rv-av"><div class="rv-av-b"><i style="width:'+Math.round(mm||0)+'%;background:'+couleurAvctHex(mm==null?null:Math.round(mm),false)+'"></i></div><b>moy. '+(mm==null?"—":rvNombre(mm,1)+" %")+'</b></div></td></tr>';
         u.lignes.sort((a,b)=>String(lire(c.tblMain,a.x,c.colActKey)||lire(c.tblMain,a.x,c.colLibelle)).localeCompare(String(lire(c.tblMain,b.x,c.colActKey)||lire(c.tblMain,b.x,c.colLibelle)),"fr",{numeric:true}));
         u.lignes.forEach(r=>{ corps+=ligne(r); });
@@ -22650,7 +22713,10 @@ h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8
 .rv-sb{width:90px;margin:0}.rv-sa{color:#4a5160}.rv-sm{margin-left:auto;color:#4a5160}
 .rv-th th{text-align:left;font-weight:normal;color:#6b7280;font-size:7.5pt;padding:4px 4px;border-bottom:1px solid #d5d9e1}
 .rv-t td{padding:5px 4px;border-bottom:1px solid #eceef2;vertical-align:top}
-.rv-lib{font-weight:600}.rv-code{color:#5b6372;font-size:7.8pt}.rv-code i,.rv-ech i,.rv-vide{color:#9aa1ad}
+.rv-lib{font-weight:500;color:#3a4252}
+.rv-liens{margin-top:2px;display:flex;flex-wrap:wrap;gap:3px}.rv-liens-in{display:inline-flex;margin:0 0 0 6px;vertical-align:middle}
+.rv-lien{font-size:7pt;font-weight:400;border-radius:3px;padding:0 4px;border:1px solid;line-height:1.5}
+.rv-lien-mec{color:#1d5e74;border-color:#9cc9d8;background:#eef7fa}.rv-lien-pap{color:#7a4b12;border-color:#e2c08f;background:#fcf5ea}.rv-code{color:#5b6372;font-size:7.8pt}.rv-code i,.rv-ech i,.rv-vide{color:#9aa1ad}
 .rv-por small{display:block;color:#8a909b;font-size:7pt}
 .rv-type{display:inline-block;color:#fff;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
 .t-av{background:#3D5A80}.t-peps{background:#E07B39}.t-meo{background:#7B5EA7}.t-obj{background:#2A9D8F}
@@ -22668,12 +22734,13 @@ h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8
       (mode==="sponsor"?'sponsor CODIR':'groupement')+', ses actions AV, ses projets PEPS et leurs MEO.</div>'+
     '<div class="rv-cartes">'+carte(esc(titreAn),"AV + MEO + objectifs ; moyenne hors interrompus, PEPS sans MEO compté comme une MEO",action,"#E07B39","#FFF8EC",action.concat(peps))+
       carte("Actions AV","actions annuelles hors PEPS",av,"#3D5A80")+
-      carte("MEO","issues de "+nbPepsMeo+" projet"+(nbPepsMeo>1?"s":"")+" PEPS",meo,"#7B5EA7")+
+      carte("Actions MEO","issues de "+nbPepsMeo+" projet"+(nbPepsMeo>1?"s":"")+" PEPS",meo,"#7B5EA7")+
       carte("Objectifs annuels",obj.length?"sur "+nbProjObj+" projet"+(nbProjObj>1?"s":"")+" PEPS ou AV":"aucun objectif fixé",obj,"#2A9D8F")+'</div>'+
     '<h2>Détail par '+(mode==="sponsor"?'sponsor CODIR':'groupement')+'</h2><div class="rv-h2s">Actions AV, projets PEPS et leurs MEO réunis par '+(mode==="sponsor"?'sponsor CODIR':'groupement')+'</div>'+
     (detail||'<p>Aucune inscription au '+esc(titreAn)+'.</p>')+'</body></html>';
 }
-function revueP2AImprimer(mode){
+async function revueP2AImprimer(mode){
+  await rvChargerAnnexes();
   const html=revueP2AHtml(mode);
   const fr=document.createElement("iframe");
   fr.style.cssText="position:fixed;left:-14000px;top:0;width:1120px;height:800px;border:0;";
@@ -22753,7 +22820,7 @@ function p2aVueFrise(groupes,cles,an){
     h+='<div class="pv-fg">'+esc(k)+'</div>'+cases.map((cs,i)=>'<div class="pv-fc">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(({l,o})=>{
       const manque=o.obj&&(!o.ech||!o.inst);
       return '<div class="pv-carte'+(manque?' pv-manque':'')+'" data-p="'+l.p.id+'" data-a="'+l.x.id+'">'+p2aBadge(o.obj)+esc(o.lib)+
-        '<small class="pv-projet">'+(rvCode(l.p)?'<b>'+esc(rvCode(l.p))+'</b> ':'')+esc(rvIntitule(l.p))+'</small>'+
+        '<small class="pv-projet">'+(rvCode(l.p)?'<b>'+esc(rvCode(l.p))+'</b> ':'')+esc(rvIntitule(l.p))+'</small>'+rvLiensAnnexes(l.p)+
         '<small>'+esc(o.porteur)+'</small>'+
         (o.inst?'<small class="pv-inst">Instance : '+esc(o.inst)+'</small>':'')+
         (o.ech&&(i===1&&new Date(o.ech*1000).getUTCFullYear()<A||i===5)?'<small class="pv-alerte">'+dateVersFR(o.ech)+'</small>':'')+
@@ -22766,6 +22833,10 @@ function p2aVueFrise(groupes,cles,an){
 function rendreP2A(){
   const z=$("#zone-p2a"); if(!z) return;
   const c=S.cfg;
+  /* repères MEC / PAPRIPACT : tables annexes lues en arrière-plan, puis réaffichage */
+  if((c.colSup||c.colSup2) && Date.now()-RV_ANX.t>60000){
+    rvChargerAnnexes().then(()=>{ if($("#zone-p2a") && $("#zone-p2a").offsetParent) rendreP2A(); }).catch(()=>{});
+  }
   if(!c.colMillesime){ z.innerHTML='<div class="app-vide">Aucune colonne « Millésime P2A » n\'est paramétrée dans les réglages.</div>'; return; }
   /* les filtres de la console s'appliquent (groupement, porteur, état…), comme sur la Liste ;
      le filtre Millésime P2A choisit les millésimes */
@@ -22791,7 +22862,7 @@ function rendreP2A(){
           return '<span class="et-t">'+esc(d2.num||"MEO")+'</span>'+esc(d2.num?d2.texte:lire(c.tblMain,x,c.colLibelle)); })()
       : libelleProjetHtml(lire(c.tblMain,x,c.colLibelle));
     return '<tr class="'+(l.estAction?"p2a-act":"p2a-pj")+'" data-p="'+l.p.id+'"'+(l.estAction?' data-a="'+x.id+'"':'')+'>'+
-      '<td class="app-nom">'+(l.estAction?'':liseret(l.p))+lib+'</td>'+
+      '<td class="app-nom">'+(l.estAction?'':liseret(l.p))+lib+(l.estAction?'':rvLiensAnnexes(l.p))+'</td>'+
       '<td>'+esc(natureLib(x))+'</td><td>'+pastillePriorite(lire(c.tblMain,x,c.colPriorite)||(l.estAction?lire(c.tblMain,l.p,c.colPriorite):""))+'</td>'+
       '<td>'+esc(lire(c.tblMain,l.p,c.colGroupement))+'</td><td>'+esc(lire(c.tblMain,x,c.colPorteur))+'</td>'+
       '<td class="'+(e&&e<aujourdHuiUTC()&&etat(x)!=="termine"?"app-ret":"")+'">'+(e?dateVersFR(e):"—")+'</td>'+
@@ -22806,7 +22877,7 @@ function rendreP2A(){
       lire(c.tblMain,a.x,c.colLibelle).localeCompare(lire(c.tblMain,b.x,c.colLibelle),"fr",{numeric:true}));
     l.forEach(r=>{
       if(r.estAction && r.p!==pj){ pj=r.p;
-        corps+='<tr class="p2a-tete" data-p="'+r.p.id+'"><td colspan="8">Projet : '+esc(lire(c.tblMain,r.p,c.colLibelle))+'</td></tr>'; }
+        corps+='<tr class="p2a-tete" data-p="'+r.p.id+'"><td colspan="8">Projet : '+esc(lire(c.tblMain,r.p,c.colLibelle))+rvLiensAnnexes(r.p).replace('<div class="rv-liens">','<div class="rv-liens rv-liens-in">')+'</td></tr>'; }
       else if(!r.estAction) pj=null;
       corps+=ligne(r);
     });
