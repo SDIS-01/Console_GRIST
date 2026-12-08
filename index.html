@@ -18674,7 +18674,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 17 h 05";
+const CONSOLE_VERSION="08/12/2026 · 18 h 00";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22772,6 +22772,11 @@ function rvLiensAnnexes(p){
   });
   return out.length?'<div class="rv-liens">'+out.join("")+'</div>':'';
 }
+/* instance(s) prévue(s) pour une ligne de la revue P2A : période (+ commentaire) ou date */
+function rvInstance(r){
+  try{ const t=p2aInfosAction({x:r.x,p:r.p||r.x}).inst; return t?esc(t):'<span class="rv-vide">—</span>'; }
+  catch(e){ return '<span class="rv-vide">—</span>'; }
+}
 function revueP2AHtml(mode){
   const c=S.cfg, an=progAnnee(), mil=p2aMillesimes();
   const titreAn=mil.liste&&mil.liste.length===1 ? String(mil.liste[0]).replace(/_/g," ") : "P2A "+an;
@@ -22793,7 +22798,7 @@ function revueP2AHtml(mode){
   R.forEach(r=>{ const k=cleSec(r); if(!secs.has(k)) secs.set(k,[]); secs.get(k).push(r); });
   const clesSec=[...secs.keys()].sort((a,b)=>(/^Sans /.test(a)-/^Sans /.test(b))||a.localeCompare(b,"fr",{numeric:true,sensitivity:"base"}));
   const cmpCode=(a,b)=>(!a)-(!b)||String(a).localeCompare(String(b),"fr",{numeric:true});
-  const entete='<tr class="rv-th"><th>Type</th><th>Code</th><th>Intitulé</th><th>Prio.</th><th>Porteur</th><th>Échéance</th><th>Statut</th><th>Avancement</th><th>Dernier commentaire</th></tr>';
+  const entete='<tr class="rv-th"><th>Type</th><th>Intitulé</th><th>Prio.</th><th>Porteur</th><th>Échéance</th><th>Instance</th><th>Statut</th><th>Avancement</th><th>Dernier commentaire</th></tr>';
   let detail="";
   clesSec.forEach(k=>{
     const l=secs.get(k);
@@ -22821,24 +22826,23 @@ function revueP2AHtml(mode){
       const e=Number(x[c.colEch])||null;
       const autre=mode==="sponsor"?r.groupement:r.sponsor;
       return '<tr class="rv-l"><td><span class="rv-type t-'+r.type.toLowerCase()+'">'+r.type+'</span></td>'+
-        '<td class="rv-code">'+((r.type==="MEO"||r.type==="OBJ")?esc(meoNum):(rvCode(x)?esc(rvCode(x)):'<i>s. n°</i>'))+'</td>'+
         '<td class="rv-lib">'+esc(lib)+((r.type==="MEO"||r.type==="OBJ")?'':rvLiensAnnexes(x))+'</td><td>'+rvPrio(x,(r.type==="MEO"||r.type==="OBJ")?r.p:null)+'</td>'+
         '<td class="rv-por">'+esc(lire(c.tblMain,x,c.colPorteur)||"—")+(!unique&&autre?'<small>'+libAutre+' : '+esc(autre)+'</small>':'')+'</td>'+
-        '<td class="rv-ech">'+(e?dateVersFR(e):'<i>à définir</i>')+'</td><td>'+rvStatut(x)+'</td><td>'+rvAvct(x)+'</td><td class="rv-com">'+rvDernierCom(x)+'</td></tr>';
+        '<td class="rv-ech">'+(e?dateVersFR(e):'<i>à définir</i>')+'</td><td class="rv-inst">'+rvInstance(r)+'</td><td>'+rvStatut(x)+'</td><td>'+rvAvct(x)+'</td><td class="rv-com">'+rvDernierCom(x)+'</td></tr>';
     };
     let corps="";
     unites.forEach(u=>{
       if(u.p){
         const mm=rvMoy(u.lignes.map(r=>r.x));
         const natP=natureDe(u.p)==="PEPS"?"PEPS":"AV", nbo=u.lignes.filter(r=>r.type==="OBJ").length;
-        corps+='<tr class="rv-bloc"><td><span class="rv-type t-'+natP.toLowerCase()+'">'+natP+'</span></td><td class="rv-code">'+esc(u.code||"s. n°")+'</td>'+
-          '<td colspan="5"><b>'+esc(rvIntitule(u.p))+'</b>'+rvLiensAnnexes(u.p).replace('<div class="rv-liens">','<div class="rv-liens rv-liens-in">')+'<span class="rv-dec"> · '+(nbo?nbo+' objectif'+(nbo>1?'s':'')+' '+esc(an):'projet décliné en '+u.lignes.length+' MEO')+'</span></td>'+
+        corps+='<tr class="rv-bloc"><td><span class="rv-type t-'+natP.toLowerCase()+'">'+natP+'</span></td>'+
+          '<td colspan="6"><b>'+esc(rvIntitule(u.p))+'</b>'+rvLiensAnnexes(u.p).replace('<div class="rv-liens">','<div class="rv-liens rv-liens-in">')+'<span class="rv-dec"> · '+(nbo?nbo+' objectif'+(nbo>1?'s':'')+' '+esc(an):'projet décliné en '+u.lignes.length+' MEO')+'</span></td>'+
           '<td colspan="2"><div class="rv-av"><div class="rv-av-b"><i style="width:'+Math.round(mm||0)+'%;background:'+couleurAvctHex(mm==null?null:Math.round(mm),false)+'"></i></div><b>moy. '+(mm==null?"—":rvNombre(mm,1)+" %")+'</b></div></td></tr>';
         u.lignes.sort((a,b)=>String(lire(c.tblMain,a.x,c.colActKey)||lire(c.tblMain,a.x,c.colLibelle)).localeCompare(String(lire(c.tblMain,b.x,c.colActKey)||lire(c.tblMain,b.x,c.colLibelle)),"fr",{numeric:true}));
         u.lignes.forEach(r=>{ corps+=ligne(r); });
       } else corps+=ligne(u.lignes[0]);
     });
-    detail+='<table class="rv-t"><colgroup><col style="width:5%"><col style="width:7%"><col style="width:21%"><col style="width:4.5%"><col style="width:10.5%"><col style="width:7.5%"><col style="width:7%"><col style="width:9.5%"><col style="width:28%"></colgroup>'+
+    detail+='<table class="rv-t"><colgroup><col style="width:5%"><col style="width:24%"><col style="width:4.5%"><col style="width:10.5%"><col style="width:7.5%"><col style="width:12%"><col style="width:7%"><col style="width:9.5%"><col style="width:20%"></colgroup>'+
       '<thead>'+tete+entete+'</thead><tbody>'+corps+'</tbody></table>';
   });
   const pied=("SDIS de l'Ain · Revue du "+titreAn+" · édition du "+date).replace(/["\\]/g,"");
@@ -22867,7 +22871,7 @@ h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8
 .rv-liens{margin-top:2px;display:flex;flex-wrap:wrap;gap:3px}.rv-liens-in{display:inline-flex;margin:0 0 0 6px;vertical-align:middle}
 .rv-lien{font-size:7pt;font-weight:400;border-radius:3px;padding:0 4px;border:1px solid;line-height:1.5}
 .rv-lien-mec{color:#1d5e74;border-color:#9cc9d8;background:#eef7fa}.rv-lien-pap{color:#7a4b12;border-color:#e2c08f;background:#fcf5ea}.rv-code{color:#5b6372;font-size:7.8pt}.rv-code i,.rv-ech i,.rv-vide{color:#9aa1ad}
-.rv-por small{display:block;color:#8a909b;font-size:7pt}
+.rv-por small{display:block;color:#8a909b;font-size:7pt}.rv-inst{font-size:7.6pt;color:#2A6F97}
 .rv-type{display:inline-block;color:#fff;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
 .t-av{background:#3D5A80}.t-peps{background:#E07B39}.t-meo{background:#7B5EA7}.t-obj{background:#2A9D8F}
 .rv-prio{display:inline-block;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
@@ -23157,10 +23161,8 @@ async function creerTrain(p,a,perId,com){
   const c=S.cfg;
   if(!c.tblInstance || !c.colInsLien || !c.colInsPeriode){ toast("Table des instances ou colonne Période non paramétrée.",true); return false; }
   const champs={[c.colInsPeriode]:Number(perId)};
-  const il=infoCol(c.tblInstance,c.colInsLien);
-  if(il && il.type.startsWith("Ref:")) champs[c.colInsLien]=p.id;
-  else if(il && il.type.startsWith("RefList:")) champs[c.colInsLien]=["L",p.id];
-  else champs[c.colInsLien]=p[c.colProjKey];
+  /* lien projet : même règle que les autres saisies d'instance (la référence peut viser une autre table que la table principale) */
+  poserLien(champs,c.tblInstance,c.colInsLien,p,cleProjet(p));
   if(c.colInsAction && a){
     const ia=infoCol(c.tblInstance,c.colInsAction), aid=typeof a==="object"?a.id:a;
     const ar=typeof a==="object"?a:S.data.main.find(r=>r.id===aid);
