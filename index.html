@@ -3773,10 +3773,17 @@ function lienProjet(tableId,ligne,colLien,p){
     const v=p[c.colProjKey];
     const cibles=(estListe(v)?v.slice(1):[v]).map(Number).filter(Boolean);
     const w=ligne[colLien];
-    return (estListe(w)?w.slice(1):[w]).some(x=>cibles.includes(Number(x)));
+    return (estListe(w)?w.slice(1):[w]).some(x=>cibles.includes(Number(refBrut(x))));
+  }
+  const w=ligne[colLien];
+  /* colonne formule de type « Any » : la référence arrive sous la forme ["R", table, id] */
+  if(Array.isArray(w) && w[0]==="R"){
+    const v=p[c.colProjKey], cibles=(estListe(v)?v.slice(1):[v]).map(Number).filter(Boolean);
+    return Number(w[2])===p.id || cibles.includes(Number(w[2]));
   }
   return lieA(tableId,ligne,colLien,p.id,cleProjet(p));
 }
+function refBrut(x){ return Array.isArray(x)&&x[0]==="R"?x[2]:x; }
 
 function dateDepuisTexte(s){
   const m=String(s||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -3834,10 +3841,18 @@ function joursEcheance(e){
        : (e.jours===0 ? "aujourd'hui" : "dans "+e.jours+" j");
 }
 
+/* une instance qui vise une action (MEO ou objectif) du projet lui appartient, même si son lien projet n'est pas reconnu */
+function insViseAction(j,p){
+  const c=S.cfg; if(!c.colInsAction) return false;
+  const v=j[c.colInsAction]; if(v==null || v==="" ) return false;
+  const ids=(estListe(v)?v.slice(1):[v]).map(x=>Number(refBrut(x))).filter(Boolean);
+  if(!ids.length) return false;
+  return ids.includes(p.id) || actionsDe(p).some(a=>ids.includes(a.id));
+}
 function instancesDe(p){
   const c=S.cfg, out=[];
   if(c.tblInstance && c.colInsLien)
-    S.data.instances.filter(j=>lienProjet(c.tblInstance,j,c.colInsLien,p)).forEach(j=>{
+    S.data.instances.filter(j=>lienProjet(c.tblInstance,j,c.colInsLien,p) || insViseAction(j,p)).forEach(j=>{
       const lib=lire(c.tblInstance,j,c.colInsHisto||c.colInsLibelle);
       const date=Number(j[c.colInsDate])||dateDepuisTexte(lib);
       const periode=periodeDe(j);
@@ -18674,7 +18689,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 18 h 15";
+const CONSOLE_VERSION="08/12/2026 · 18 h 25";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
