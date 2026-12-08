@@ -18689,7 +18689,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 18 h 40";
+const CONSOLE_VERSION="08/12/2026 · 18 h 55";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22792,8 +22792,19 @@ function rvLiensAnnexes(p){
 }
 /* instance(s) prévue(s) pour une ligne de la revue P2A : période (+ commentaire) ou date */
 function rvInstance(r){
-  try{ const t=p2aInfosAction({x:r.x,p:r.p||r.x}).inst; return t?esc(t):'<span class="rv-vide">—</span>'; }
-  catch(e){ return '<span class="rv-vide">—</span>'; }
+  try{
+    const c=S.cfg, p=r.p||r.x;
+    /* instances à programmer (période sans date) en rouge */
+    if(estObjectif(r.x)){
+      const l=objInstances(r.x,p);
+      if(!l.length) return '<span class="rv-vide">—</span>';
+      return l.map(j=>{ const t=j.periode.libelle+(c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?" · "+txt(j.ligne[c.colInsCommentaire]).trim():"");
+        return Number(j.ligne[c.colInsDate])?esc(t):'<span class="rv-aprog">'+esc(t)+'</span>'; }).join(" ; ");
+    }
+    const t=p2aInfosAction({x:r.x,p}).inst;
+    if(!t) return '<span class="rv-vide">—</span>';
+    return t.split(/\s*;\s*/).map(x=>/programmer/i.test(x)?'<span class="rv-aprog">'+esc(x)+'</span>':esc(x)).join(" ; ");
+  }catch(e){ return '<span class="rv-vide">—</span>'; }
 }
 function revueP2AHtml(mode){
   const c=S.cfg, an=progAnnee(), mil=p2aMillesimes();
@@ -22889,7 +22900,7 @@ h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8
 .rv-liens{margin-top:2px;display:flex;flex-wrap:wrap;gap:3px}.rv-liens-in{display:inline-flex;margin:0 0 0 6px;vertical-align:middle}
 .rv-lien{font-size:7pt;font-weight:400;border-radius:3px;padding:0 4px;border:1px solid;line-height:1.5}
 .rv-lien-mec{color:#1d5e74;border-color:#9cc9d8;background:#eef7fa}.rv-lien-pap{color:#7a4b12;border-color:#e2c08f;background:#fcf5ea}.rv-code{color:#5b6372;font-size:7.8pt}.rv-code i,.rv-ech i,.rv-vide{color:#9aa1ad}
-.rv-por small{display:block;color:#8a909b;font-size:7pt}.rv-inst{font-size:7.6pt;color:#2A6F97}
+.rv-por small{display:block;color:#8a909b;font-size:7pt}.rv-inst{font-size:7.6pt;color:#2A6F97}.rv-aprog{color:#C0392B}
 .rv-type{display:inline-block;color:#fff;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
 .t-av{background:#3D5A80}.t-peps{background:#E07B39}.t-meo{background:#7B5EA7}.t-obj{background:#2A9D8F}
 .rv-prio{display:inline-block;font-weight:bold;font-size:7pt;padding:1px 5px;border-radius:3px}
