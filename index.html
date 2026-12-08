@@ -959,6 +959,9 @@ body.mob .msel-pan label{padding:9px 6px;}
 .onglet[data-o="analyse"]{color:#C0504D;}
 .onglet[data-o="analyse"]:hover{color:#A33F3C;}
 .onglet[data-o="analyse"].actif{color:#C0504D;border-bottom-color:#C0504D;}
+.onglet[data-o="objectifs"]{color:#2A9D8F;}
+.onglet[data-o="objectifs"]:hover{color:#1F7A6F;}
+.onglet[data-o="objectifs"].actif{color:#2A9D8F;border-bottom-color:#2A9D8F;}
 .onglet .n{
   display:inline-block;background:#eef1f5;color:#4b5462;border-radius:9px;
   padding:0 6px;margin-left:5px;font-size:10.5px;
@@ -5483,10 +5486,10 @@ function ouvrirNotif(n){
    7. Rendu — fiche projet
    ======================================================================= */
 
-const ONGLETS=[["synthese","Synthèse"],["analyse","Analyse"],["strategie","Stratégie"],["objectifs","Objectifs"],["actions","Actions"],["taches","Tâches"],
+const ONGLETS=[["synthese","Synthèse"],["objectifs","Objectifs"],["strategie","Stratégie"],["actions","Actions"],["taches","Tâches"],
                ["instances","Instances"],
                ["journal","Journal de bord"],["notes","Notes"],
-               ["budget","Budget"],["ressources","Ressources"]];
+               ["budget","Budget"],["ressources","Ressources"],["analyse","Analyse"]];
 
 /* table des fonctions de rendu, partagée par l'affichage et l'impression */
 const VUES={};   // remplie plus bas, une fois les fonctions vueXxx déclarées
@@ -18642,7 +18645,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 16 h 15";
+const CONSOLE_VERSION="08/12/2026 · 16 h 25";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
