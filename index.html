@@ -18674,7 +18674,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 18 h 00";
+const CONSOLE_VERSION="08/12/2026 · 18 h 15";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23132,12 +23132,19 @@ function anneeObjectif(a){
 function objInstances(a,p){
   const c=S.cfg; if(!p || !c.tblInstance) return [];
   const lib=pliColonne(libelleAction(a)), id=pliColonne(txt(a[c.colActKey]));
-  return instancesDe(p).filter(j=>j.periode && j.ligne && (()=>{
-    const v=j.ligne[c.colInsAction];
-    if(v===a.id || (estListe(v) && v.slice(1).includes(a.id))) return true;
+  const refA=v=>Number(v)===a.id || (estListe(v) && v.slice(1).map(Number).includes(a.id));
+  const out=instancesDe(p).filter(j=>j.periode && j.ligne && (()=>{
+    if(refA(j.ligne[c.colInsAction])) return true;
     const t=pliColonne(j.action||"");
     return !!t && (t===lib || t===id || (lib && t.indexOf(lib)>=0));
   })());
+  /* filet : une instance qui vise directement l'objectif compte, même si son lien projet n'est pas reconnu */
+  if(c.colInsAction) (S.data.instances||[]).forEach(l=>{
+    if(out.some(j=>j.ligne===l) || !refA(l[c.colInsAction])) return;
+    const per=periodeDe(l)||(l[c.colInsPeriode]?{id:0,libelle:String(lire(c.tblInstance,l,c.colInsPeriode)||"Période"),debut:null,fin:null}:null);
+    if(per) out.push({id:l.id, ligne:l, periode:per, aProgrammer:!Number(l[c.colInsDate]), action:libelleAction(a)});
+  });
+  return out;
 }
 function projetDeAction(a){ return (S.data.main||[]).find(p=>estProjet(p) && actionsDe(p).some(x=>x.id===a.id)) || null; }
 /* éléments manquants d'un objectif de l'année en cours ou à venir, non terminé */
