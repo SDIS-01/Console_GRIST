@@ -18516,7 +18516,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="07/12/2026 · 16 h 25";
+const CONSOLE_VERSION="08/12/2026 · 14 h 20";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22571,7 +22571,7 @@ function revueP2AHtml(mode){
   const carte=(titre,sous,l,coul,fond,lMoy)=>{
     const n=rvComptes(l.map(r=>r.x)), m=rvMoy((lMoy||l).map(r=>r.x));
     return '<div class="rv-carte" style="border-top-color:'+coul+(fond?';background:'+fond:'')+'"><div class="rv-ct">'+titre+'</div><div class="rv-cs">'+sous+'</div>'+
-      '<div class="rv-cn"><b style="color:'+coul+'">'+l.length+'</b><span>avancement moyen<br><b>'+(m==null?"—":rvNombre(m,1)+" %")+'</b></span></div>'+
+      '<div class="rv-cn"><b style="color:'+coul+'">'+l.length+'</b>'+(lMoy?'<span>avancement moyen<br><b>'+(m==null?"—":rvNombre(m,1)+" %")+'</b></span>':'')+'</div>'+
       rvBarreEtats(n,"rv-cb")+'<div class="rv-ce">'+RV_ETATS.map(e=>'<div><b style="color:'+e[2]+'">'+n[e[0]]+'</b><span>'+e[1]+'</span></div>').join("")+'</div></div>';
   };
   /* sections */
@@ -22635,7 +22635,7 @@ body{font-family:"Open Sans",Tahoma,Verdana,sans-serif;color:#1f2633;font-size:8
 .rv-h{display:flex;gap:14px;align-items:center;margin-bottom:8px}.rv-h img{height:46px}
 .rv-h h1{margin:0;font-size:19pt;color:#1f2a44}.rv-h .s{color:#5b6372;font-size:9pt;margin-top:2px}
 .rv-intro{border-left:4px solid #C0504D;background:#FBF3EE;padding:7px 12px;margin:6px 0 10px;font-size:9pt}
-.rv-cartes{display:grid;grid-template-columns:repeat(${obj.length?5:4},1fr);gap:10px;margin-bottom:14px}
+.rv-cartes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
 .rv-carte{border:1px solid #e1e4ea;border-top:4px solid;border-radius:6px;padding:8px 10px}
 .rv-ct{font-weight:bold;font-size:11pt}.rv-cs{color:#6b7280;font-size:7.8pt}
 .rv-cn{display:flex;justify-content:space-between;align-items:flex-end}.rv-cn>b{font-size:22pt;line-height:1.1}
@@ -22663,14 +22663,13 @@ h2{font-size:14pt;margin:4px 0 0;color:#1f2a44}.rv-h2s{color:#6b7280;font-size:8
 .rv-bloc td{background:#F1ECF7;vertical-align:middle}.rv-dec{color:#6b5a8a;font-size:8pt}`;
   return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Revue '+esc(titreAn)+'</title><style>'+css+'</style></head><body>'+
     '<div class="rv-h"><img src="'+IMG_LOGO_SDIS+'" alt=""><div><h1>Revue du '+esc(titreAn)+'</h1><div class="s">Programme annuel d\'actions · édition du '+date+' · '+
-      action.length+' action'+(action.length>1?'s':'')+' au P2A ('+av.length+' AV + '+meo.length+' MEO'+(obj.length?' + '+obj.length+' objectif'+(obj.length>1?'s':''):'')+') · '+peps.length+' projet'+(peps.length>1?'s':'')+' PEPS sans MEO'+(obj.length?' ni objectif':'')+'</div></div></div>'+
+      action.length+' action'+(action.length>1?'s':'')+' au P2A ('+av.length+' AV + '+meo.length+' MEO + '+obj.length+' objectif'+(obj.length>1?'s':'')+')</div></div></div>'+
     '<div class="rv-intro">Le '+esc(titreAn)+' se compose des <b>actions AV</b>, des <b>actions de mise en œuvre (MEO)</b> déclinées des projets PEPS et des <b>objectifs annuels</b> fixés aux projets ; les objectifs d\'un projet remplacent ses MEO pour l\'année. Le détail réunit, pour chaque '+
       (mode==="sponsor"?'sponsor CODIR':'groupement')+', ses actions AV, ses projets PEPS et leurs MEO.</div>'+
-    '<div class="rv-cartes">'+carte(esc(titreAn),(obj.length?"AV + MEO + objectifs":"AV + MEO")+" ; moyenne hors interrompus, PEPS sans MEO compté comme une MEO",action,"#E07B39","#FFF8EC",action.concat(peps))+
+    '<div class="rv-cartes">'+carte(esc(titreAn),"AV + MEO + objectifs ; moyenne hors interrompus, PEPS sans MEO compté comme une MEO",action,"#E07B39","#FFF8EC",action.concat(peps))+
       carte("Actions AV","actions annuelles hors PEPS",av,"#3D5A80")+
       carte("MEO","issues de "+nbPepsMeo+" projet"+(nbPepsMeo>1?"s":"")+" PEPS",meo,"#7B5EA7")+
-      (obj.length?carte("Objectifs annuels","sur "+nbProjObj+" projet"+(nbProjObj>1?"s":"")+" PEPS ou AV",obj,"#2A9D8F"):'')+
-      carte("Projets PEPS sans MEO","MEO à décliner",peps,"#E07B39")+'</div>'+
+      carte("Objectifs annuels",obj.length?"sur "+nbProjObj+" projet"+(nbProjObj>1?"s":"")+" PEPS ou AV":"aucun objectif fixé",obj,"#2A9D8F")+'</div>'+
     '<h2>Détail par '+(mode==="sponsor"?'sponsor CODIR':'groupement')+'</h2><div class="rv-h2s">Actions AV, projets PEPS et leurs MEO réunis par '+(mode==="sponsor"?'sponsor CODIR':'groupement')+'</div>'+
     (detail||'<p>Aucune inscription au '+esc(titreAn)+'.</p>')+'</body></html>';
 }
