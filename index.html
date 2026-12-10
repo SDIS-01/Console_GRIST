@@ -2399,6 +2399,7 @@ tr.et-implique>td{background:#fffcf5}
 .pv-zone .pl-c{margin:0 0 6px!important}.pv-zone .pl-c:last-child{margin-bottom:0!important}
 .pl-aprog{color:#D9822B!important}.pl-sans{color:#7a7f8a!important;font-style:italic}
 .pv-avb{background:#2F5597;color:#fff}
+.p2a-insc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:30px}.p2a-x{border:0;background:none;cursor:pointer;color:inherit;font-size:10px;margin-left:4px;padding:0}.p2a-ajout{width:auto!important;font-size:12px;padding:3px 6px}
 </style>
 </head>
 <body>
@@ -7616,6 +7617,8 @@ function fermerFenetreAction(){
   S.fenetreAction=null;
   document.removeEventListener("keydown",surEchapFenetre,true);
   rendreProjet();
+  /* ouverte depuis l'onglet P2A : on le rafraîchit */
+  const zp=document.querySelector("#zone-p2a"); if(zp && !zp.hidden && zp.offsetParent && typeof rendreP2A==="function") try{ rendreP2A(); }catch(e){}
 }
 function surEchapFenetre(e){
   if(e.key!=="Escape" || document.querySelector(".bulle-com") || document.querySelector(".mb-voile")) return;
@@ -7651,6 +7654,7 @@ function rendreFenetreAction(){
       ch("Début",editeur(t,a,c.colDebut))+
       ch("Échéance",editeur(t,a,c.colEch))+
       (c.colFin?ch("Date de fin",dateFinLecture(a[c.colFin])):"")+
+      (c.colMillesime && !estObjectif(a) && estAction(a)?ch("Inscription au P2A",champP2AAction(a)):"")+
       (typeof bdgTotalDe==="function"&&bdgTotalDe("A:"+a.id,S.projetSel)?ch("Budget rattaché",'<div class="fige">'+bdgDetailHtml("A:"+a.id,S.projetSel)+'</div>'):"")+
     '</div>'+
     (c.colCommentaire
@@ -7658,7 +7662,7 @@ function rendreFenetreAction(){
         '<button type="button" class="btn-2 btn-bulle" data-bulle-t="'+t+'" data-bulle-r="'+a.id+
         '" data-bulle-c="'+c.colCommentaire+'">💬 Ajouter un commentaire</button></div>'+
         commentaireLecture(a[c.colCommentaire])+'</div>' : "")+
-    (estObjectif(a)?blocTrainsObjectif(a):"")+
+    ((estAction(a) || (estProjet(a) && natureDe(a)==="AV"))?blocTrainsObjectif(a):"")+
     (c.colPJ?'<div class="fa-bloc"><h3>Pièces jointes</h3>'+blocPJ(t,a,c.colPJ)+'</div>':"")+
     (c.tblTache && c.colTacheLien
       ? '<div class="fa-bloc"><h3>Tâches <span class="n">'+ts.length+'</span></h3>'+
@@ -7672,6 +7676,8 @@ function rendreFenetreAction(){
   brancherPJ();
   brancherRepli();
   brancherTaches(v,rendreFenetreAction);
+  v.querySelectorAll("[data-p2a-retire]").forEach(b=>b.onclick=()=>{ const a=S.data.main.find(r=>r.id===S.fenetreAction); if(a) majP2AAction(a,null,b.dataset.p2aRetire); });
+  v.querySelectorAll("[data-p2a-ajout]").forEach(sl=>sl.onchange=()=>{ const a=S.data.main.find(r=>r.id===S.fenetreAction); if(a && sl.value) majP2AAction(a,sl.value,null); });
   v.querySelectorAll("[data-train]").forEach(b=>b.onclick=()=>placerSurTrain(b.dataset.train));
 }
 
@@ -18704,7 +18710,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="10/12/2026 · 16 h 00";
+const CONSOLE_VERSION="10/12/2026 · 16 h 50";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23388,7 +23394,8 @@ function rendreP2A(){
   z.querySelectorAll(".pv-zone [data-p]").forEach(el=>el.onclick=e=>{
     e.stopPropagation();
     const p=S.data.main.find(r=>r.id===Number(el.dataset.p)); if(!p) return;
-    if(el.dataset.a){ ouvrirFiche(p,"actions"); setTimeout(()=>{ try{ ouvrirFenetreAction(Number(el.dataset.a)); }catch(er){} },150); }
+    /* carte (AV, MEO, objectif) : la fenêtre de la ligne s'ouvre sur place ; nom du projet : la fiche */
+    if(el.dataset.a){ try{ ouvrirFenetreAction(Number(el.dataset.a)); }catch(er){ ouvrirFiche(p,"actions"); } }
     else ouvrirFiche(p);
   });
   $("#p2a-revue").onclick=e=>{ e.stopPropagation(); revueP2AMenu(e.currentTarget); };
@@ -23501,33 +23508,78 @@ async function creerTrain(p,a,perId,com){
 function choisirTrain(an){
   return new Promise(res=>{
     const l=trainsAnnee(an);
-    if(!l.length){ toast("Aucune période d'instance pour "+an+" dans la table des périodes.",true); res(null); return; }
+    if(!l.length && !colSansInstance()){ toast("Aucune période d'instance pour "+an+" dans la table des périodes.",true); res(null); return; }
     const v=document.createElement("div"); v.className="mb-voile";
     v.innerHTML='<div class="mb-feuille mb-form" style="max-width:460px;margin:auto;border-radius:10px"><h3>Placer sur une instance '+esc(an)+'</h3>'+
-      '<label>Instance (période)</label><select id="tr-per">'+l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join("")+'</select>'+
+      '<label>Instance (période)</label><select id="tr-per">'+(colSansInstance()?'<option value="__sans" style="background:#E1F5EE;color:#085041;font-weight:bold">'+LIB_SANS_INST+'</option>':'')+
+        l.map((x,i)=>'<option value="'+x.id+'"'+(i===0?' selected':'')+'>'+esc(x.libelle)+'</option>').join("")+'</select>'+
       '<label>Commentaire <span style="font-weight:normal;color:var(--gris)">(facultatif, ex. « EQDIR uniquement »)</span></label><input type="text" id="tr-com" autocomplete="off">'+
       '<button class="btn" id="tr-ok">Enregistrer</button><button class="btn-2" id="tr-annuler" style="width:100%;margin-top:9px;padding:10px">Annuler</button></div>';
     document.body.appendChild(v);
     const fin=r=>{ v.remove(); res(r); };
     v.onclick=e=>{ if(e.target===v) fin(null); };
     v.querySelector("#tr-annuler").onclick=()=>fin(null);
-    v.querySelector("#tr-ok").onclick=()=>fin({per:v.querySelector("#tr-per").value, com:v.querySelector("#tr-com").value.trim()});
+    const sel=v.querySelector("#tr-per"), com=v.querySelector("#tr-com");
+    const maj=()=>{ const on=sel.value==="__sans"; sel.style.background=on?"#E1F5EE":""; sel.style.color=on?"#085041":""; sel.style.fontWeight=on?"bold":"";
+      com.disabled=on; if(on) com.value=""; com.placeholder=on?"Sans objet":""; };
+    sel.onchange=maj; maj();
+    v.querySelector("#tr-ok").onclick=()=>fin({per:sel.value, com:com.value.trim()});
   });
 }
 async function placerSurTrain(aId){
   const a=S.data.main.find(r=>r.id===Number(aId)); if(!a) return;
-  const p=projetDeAction(a); if(!p) return;
-  const r=await choisirTrain(anneeObjectif(a)||String(new Date().getFullYear()));
+  const proj=estProjet(a), p=proj?a:projetDeAction(a); if(!p) return;
+  const r=await choisirTrain((estObjectif(a)&&anneeObjectif(a))||String(progAnnee()||new Date().getFullYear()));
   if(!r) return;
-  if(await creerTrain(p,a,r.per,r.com)){ await charger(); rendreListe(); rendreProjet(); if(typeof rendreFenetreAction==="function") try{ rendreFenetreAction(); }catch(e){} }
+  const colS=colSansInstance();
+  if(r.per==="__sans"){
+    try{ await grist.docApi.applyUserActions([["UpdateRecord",S.cfg.tblMain,a.id,{[colS]:true}]]); toast(LIB_SANS_INST); }
+    catch(e){ toast("Enregistrement impossible : "+e.message,true); return; }
+    await charger(); rendreListe(); rendreProjet(); if(typeof rendreFenetreAction==="function") try{ rendreFenetreAction(); }catch(e){} return;
+  }
+  /* une instance choisie annule « sans instance » */
+  if(colS && sansInstance(a)) try{ await grist.docApi.applyUserActions([["UpdateRecord",S.cfg.tblMain,a.id,{[colS]:false}]]); }catch(e){}
+  if(await creerTrain(p,proj?null:a,r.per,r.com)){ await charger(); rendreListe(); rendreProjet(); if(typeof rendreFenetreAction==="function") try{ rendreFenetreAction(); }catch(e){} }
+}
+/* instances d'une ligne pour sa fenêtre : objectif / MEO = celles qui la visent ; AV (projet) = celles du projet sans action */
+function instancesLigne(a,p){
+  const c=S.cfg; if(!p) return [];
+  if(estObjectif(a)) return objInstances(a,p);
+  const refs=v=>(estListe(v)?v.slice(1):[v]).map(x=>Number(refBrut(x))).filter(Boolean);
+  let I=[]; try{ I=instancesDe(p); }catch(e){}
+  return I.filter(j=>{ const r=c.colInsAction?refs(j.ligne[c.colInsAction]):[]; return estProjet(a)?!r.length:r.includes(a.id); })
+    .map(j=>({ligne:j.ligne, periode:j.periode||{libelle:j.date?dateVersFR(j.date)+(j.libelle?" — "+j.libelle:""):(j.libelle||"Instance")}}));
+}
+/* inscription d'une action MEO au P2A : pastilles retirables + choix d'une année */
+function champP2AAction(a){
+  const c=S.cfg, im=infoCol(c.tblMain,c.colMillesime);
+  const vals=trierMillesimes(millesimesDe(a)), modifiable=!im || im.type==="ChoiceList" || im.type==="Choice" || im.type==="Text";
+  const ans=[...new Set([new Date().getFullYear(),new Date().getFullYear()+1,Number(progAnnee())].filter(Boolean))].sort();
+  const libres=ans.map(x=>valeurMillesimeP2A(String(x))).filter(v=>!vals.includes(v));
+  return '<div class="p2a-insc">'+(vals.length?vals.map(v=>'<span class="pastille p-P2A">'+esc(v)+(modifiable?'<button type="button" class="p2a-x" data-p2a-retire="'+esc(v)+'" title="Retirer du '+esc(v)+'">✕</button>':'')+'</span>').join(""):'<span class="obj-vide">Non inscrite</span>')+
+    (modifiable&&libres.length?'<select class="p2a-ajout" data-p2a-ajout="'+a.id+'"><option value="">+ Inscrire au…</option>'+libres.map(v=>'<option>'+esc(v)+'</option>').join("")+'</select>':'')+'</div>';
+}
+async function majP2AAction(a,ajout,retrait){
+  const c=S.cfg, im=infoCol(c.tblMain,c.colMillesime);
+  let vals=millesimesDe(a).filter(v=>v!==retrait);
+  if(ajout){
+    const an=(String(ajout).match(/\d{4}/)||[""])[0], p=projetDeAction(a);
+    if(an && p && actionsDe(p).some(o=>estObjectif(o) && millesimesDe(o).some(m=>String(m).indexOf(an)>=0))
+       && !confirm("Ce projet a déjà des objectifs au P2A "+an+" : les objectifs remplacent les MEO au P2A de cette année. Inscrire quand même cette MEO ?")) return;
+    if(!vals.includes(ajout)) vals.push(ajout);
+  }
+  const val=(!im || im.type==="ChoiceList")?["L"].concat(vals):vals.join(", ");
+  try{ await grist.docApi.applyUserActions([["UpdateRecord",c.tblMain,a.id,{[c.colMillesime]:val}]]); toast(ajout?"Inscrite au "+ajout:"Retirée du "+retrait); await charger(); rendreListe(); rendreProjet(); try{ rendreFenetreAction(); }catch(e){} }
+  catch(e){ toast("Inscription impossible : "+e.message,true); }
 }
 function blocTrainsObjectif(a){
-  const p=projetDeAction(a), l=p?objInstances(a,p):[], c=S.cfg;
+  const p=estProjet(a)?a:projetDeAction(a), l=instancesLigne(a,p), c=S.cfg;
   return '<div class="fa-bloc"><div class="fa-bloc-tete"><h3>Instance</h3>'+
     (periodesActives()?'<button type="button" class="btn-2" data-train="'+a.id+'">📅 Placer sur une instance</button>':'')+'</div>'+
+    (sansInstance(a)?'<div class="obj-sansinst" style="padding:8px 2px">'+LIB_SANS_INST+'</div>':'')+
     (l.length?'<ul class="obj-trains">'+l.map(j=>'<li><b>'+esc(j.periode.libelle)+'</b>'+
         (c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?' — '+esc(txt(j.ligne[c.colInsCommentaire]).trim()):'')+'</li>').join("")+'</ul>'
-      :'<div class="vide" style="padding:10px">Aucune instance choisie.</div>')+'</div>';
+      :(sansInstance(a)?'':'<div class="vide" style="padding:10px">Aucune instance choisie.</div>'))+'</div>';
 }
 /* projets PEPS inscrits au P2A de l'année (onglet P2A) sans MEO ni objectif inscrits cette année-là ; archives comprises */
 function pepsSansDeclinaison(){
