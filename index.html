@@ -2400,6 +2400,7 @@ tr.et-implique>td{background:#fffcf5}
 .pl-aprog{color:#D9822B!important}.pl-sans{color:#7a7f8a!important;font-style:italic}
 .pv-avb{background:#2F5597;color:#fff}
 .p2a-insc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:30px}.p2a-x{border:0;background:none;cursor:pointer;color:inherit;font-size:10px;margin-left:4px;padding:0}.p2a-ajout{width:auto!important;font-size:12px;padding:3px 6px}
+.pl-alerte{display:inline-block;margin-top:4px;font-size:11px;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:4px;padding:1px 6px}.pl-alerte-n{color:#8a5300}
 </style>
 </head>
 <body>
@@ -18710,7 +18711,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="10/12/2026 · 16 h 50";
+const CONSOLE_VERSION="10/12/2026 · 17 h 40";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23245,19 +23246,26 @@ function planningP2ATableau(groupes,cles,an,sousGrp){
     '<thead><tr><th>Projet</th>'+[0,1,2,3].map(q=>'<th class="'+(q===qAuj?'pt-auj':'')+'">T'+(q+1)+' '+A+'</th>').join("")+'</tr></thead>';
   let nb=0;
   cles.forEach(k=>{
-    const parP=new Map();
-    groupes.get(k).filter(garder).forEach(l=>{ const o=p2aInfosAction(l), q=trim(o); if(q<0) return;
-      if(!parP.has(l.p.id)) parP.set(l.p.id,{p:l.p,cases:[[],[],[],[]]}); parP.get(l.p.id).cases[q].push({l,o}); nb++; });
+    const parP=new Map(), Lg=groupes.get(k);
+    const nouv=p=>{ if(!parP.has(p.id)) parP.set(p.id,{p,cases:[[],[],[],[]],alerte:false}); return parP.get(p.id); };
+    Lg.filter(garder).forEach(l=>{ const o=p2aInfosAction(l), q=trim(o); if(q<0) return; nouv(l.p).cases[q].push({l,o}); nb++; });
+    /* PEPS ou AV inscrits sans objectif ni MEO au P2A de l'année : ligne d'alerte */
+    Lg.filter(l=>!l.estAction).forEach(l=>{
+      if(Lg.some(x=>x.estAction && x.p.id===l.p.id)) return;
+      nouv(l.p).alerte=true; nb++;
+    });
     if(!parP.size) return;
     const tout=[...parP.values()].flatMap(x=>x.cases.flat()), nA=tout.filter(x=>!x.l.estAction).length, nO=tout.filter(x=>x.o.obj).length, nM=tout.length-nA-nO;
-    h+='<tbody class="pl-u"><tr class="pl-grp"><td colspan="5">'+esc(k)+'<span>'+[nA?nA+' AV':'',nM?nM+' MEO':'',nO?nO+' objectif'+(nO>1?'s':''):''].filter(Boolean).join(' · ')+'</span></td></tr></tbody>';
+    const nAl=[...parP.values()].filter(x=>x.alerte).length;
+    h+='<tbody class="pl-u"><tr class="pl-grp"><td colspan="5">'+esc(k)+'<span>'+[nA?nA+' AV':'',nM?nM+' MEO':'',nO?nO+' objectif'+(nO>1?'s':''):'',nAl?'<b class="pl-alerte-n">⚠ '+nAl+' à renseigner</b>':''].filter(Boolean).join(' · ')+'</span></td></tr></tbody>';
     /* par sponsor : projets triés par groupement, avec un sous-bandeau à chaque groupement */
     const grpDe=p=>lire(c.tblMain,p,c.colGroupement)||"Sans groupement";
     let grpCourant=null;
     [...parP.values()].sort((a,b)=>(sousGrp?grpDe(a.p).localeCompare(grpDe(b.p),"fr",{sensitivity:"base"}):0)||String(rvCode(a.p)||"zz").localeCompare(String(rvCode(b.p)||"zz"),"fr",{numeric:true})).forEach(u=>{
       if(sousGrp && grpDe(u.p)!==grpCourant){ grpCourant=grpDe(u.p); h+='<tbody class="pl-u pl-sg"><tr class="pl-sgrp"><td colspan="5">'+esc(grpCourant)+'</td></tr></tbody>'; }
       h+='<tbody class="pl-u"><tr><td class="pl-proj" data-p="'+u.p.id+'">'+(rvCode(u.p)?'<b>'+esc(rvCode(u.p))+'</b> ':'')+esc(rvIntitule(u.p))+
-        '<small>'+esc(lire(c.tblMain,u.p,c.colPorteur)||"")+'</small>'+rvLiensAnnexes(u.p)+'</td>'+
+        '<small>'+esc(lire(c.tblMain,u.p,c.colPorteur)||"")+'</small>'+rvLiensAnnexes(u.p)+
+        (u.alerte?'<span class="pl-alerte">⚠ Objectif ou MEO à renseigner au P2A '+A+'</span>':'')+'</td>'+
         u.cases.map((cs,q)=>'<td class="'+(q===qAuj?'pt-auj':'')+'">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(x=>carte(x.l,x.o)).join("")+'</td>').join("")+'</tr></tbody>';
     });
   });
@@ -23295,6 +23303,7 @@ function planningP2AHtml(mode){
 .pl-sgrp td{background:#f3f5f9;font-weight:bold;font-size:9pt;color:#3c4a6b;padding:3px 7px 3px 18px}
 tbody.pl-sg{break-after:avoid;page-break-after:avoid}
 .pl-aprog{color:#D9822B!important}.pl-sans{color:#7a7f8a!important;font-style:italic}
+.pl-alerte{display:inline-block;margin-top:3px;font-size:8pt;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:3px;padding:0 5px}.pl-alerte-n{color:#8a5300}
 .pl-proj{font-size:9.5pt}.pl-proj small{display:block;color:#7a7f8a;font-size:8pt;margin-top:2px}
 .pl-tab .pt-auj{background:#F3F8FD}
 .pl-c{margin:0 0 5px!important;padding:5px 7px!important}.pl-c:last-child{margin-bottom:0!important}
