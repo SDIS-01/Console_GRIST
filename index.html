@@ -18694,7 +18694,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="10/12/2026 · 13 h 25";
+const CONSOLE_VERSION="10/12/2026 · 15 h 05";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23057,6 +23057,40 @@ function p2aVueFrise(groupes,cles,an,impr){
   if(impr) return parG.size?h.slice(seg.length):'<p>Aucune action inscrite au P2A avec les filtres actuels.</p>';
   return parG.size?h:seg+'<div class="app-vide">Aucune action MEO ni objectif inscrit.</div>';
 }
+/* tableau du planning : un projet par ligne, colonnes T1 à T4 de l'année ; plusieurs cartes d'un même trimestre s'empilent */
+function planningP2ATableau(groupes,cles,an){
+  const c=S.cfg, A=Number(an), typ=APP.p2a.type||"tous", tAuj=aujourdHuiUTC();
+  const qAuj=new Date().getUTCFullYear()===A?new Date().getUTCMonth()/3|0:-1;
+  const garder=l=>!l.estAction ? (typ==="tous" && natureDe(l.x)!=="PEPS") : (typ==="tous" || (typ==="obj"?estObjectif(l.x):!estObjectif(l.x)));
+  const trim=o=>{ if(!o.ech) return -1; const d=new Date(o.ech*1000); return d.getUTCFullYear()===A?(d.getUTCMonth()/3|0):-1; };
+  const carte=(l,o)=>{
+    const lib=String(o.lib||"").replace(/^\d{4}_+/,"");
+    const retard=o.ech && o.ech<tAuj && etatDe(l.x)!=="termine" && !o.inter;
+    return '<div class="pv-carte pl-c'+(retard?' pv-retard':'')+'">'+(l.estAction?p2aBadge(o.obj):'<span class="pv-b pv-avb">AV</span>')+'<b class="pv-titre">'+esc(lib)+'</b>'+
+      '<small>'+esc(o.porteur)+'</small>'+(retard?'<small class="pv-alerte">En retard</small>':'')+
+      '<span class="pv-av2"><span class="pv-br"><i style="width:'+Math.max(0,Math.min(100,o.av||0))+'%;background:'+couleurAvctHex(o.av,o.inter)+'"></i></span><b>'+(o.av==null?"–":o.av+" %")+'</b></span></div>';
+  };
+  let h='<table class="pl-tab"><colgroup><col style="width:20%">'+[0,1,2,3].map(()=>'<col style="width:20%">').join("")+'</colgroup>'+
+    '<thead><tr><th>Projet</th>'+[0,1,2,3].map(q=>'<th class="'+(q===qAuj?'pl-auj':'')+'">T'+(q+1)+' '+A+'</th>').join("")+'</tr></thead>';
+  let nb=0;
+  cles.forEach(k=>{
+    const parP=new Map();
+    groupes.get(k).filter(garder).forEach(l=>{ const o=p2aInfosAction(l), q=trim(o); if(q<0) return;
+      if(!parP.has(l.p.id)) parP.set(l.p.id,{p:l.p,cases:[[],[],[],[]]}); parP.get(l.p.id).cases[q].push({l,o}); nb++; });
+    if(!parP.size) return;
+    const tout=[...parP.values()].flatMap(x=>x.cases.flat()), nA=tout.filter(x=>!x.l.estAction).length, nO=tout.filter(x=>x.o.obj).length, nM=tout.length-nA-nO;
+    h+='<tbody class="pl-u"><tr class="pl-grp"><td colspan="5">'+esc(k)+'<span>'+[nA?nA+' AV':'',nM?nM+' MEO':'',nO?nO+' objectif'+(nO>1?'s':''):''].filter(Boolean).join(' · ')+'</span></td></tr></tbody>';
+    [...parP.values()].sort((a,b)=>String(rvCode(a.p)||"zz").localeCompare(String(rvCode(b.p)||"zz"),"fr",{numeric:true})).forEach(u=>{
+      h+='<tbody class="pl-u"><tr><td class="pl-proj">'+(rvCode(u.p)?'<b>'+esc(rvCode(u.p))+'</b> ':'')+esc(rvIntitule(u.p))+
+        '<small>'+esc(lire(c.tblMain,u.p,c.colPorteur)||"")+'</small>'+rvLiensAnnexes(u.p)+'</td>'+
+        u.cases.map((cs,q)=>'<td class="'+(q===qAuj?'pl-auj':'')+'">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(x=>carte(x.l,x.o)).join("")+'</td>').join("")+'</tr></tbody>';
+    });
+  });
+  h+='</table>';
+  const leg='<div class="pv-leg"><span class="pv-b pv-avb">AV</span>Action AV '+p2aBadge(true)+'Objectif annuel '+p2aBadge(false)+'Action de mise en œuvre <span class="pv-retard-leg"></span>En retard'+(qAuj>=0?' <span class="pv-auj-leg"></span>Trimestre en cours':'')+
+    ' · seules les lignes avec une échéance en '+A+' figurent au planning</div>';
+  return nb?h+leg:'<p>Aucune action avec une échéance en '+A+' pour les filtres actuels.</p>';
+}
 /* planning imprimable : la frise (toutes lignes dépliées, AV comprises, sans instances), A3 paysage */
 function planningP2AHtml(mode){
   const D=APP.p2a.dernier; if(!D) throw new Error("Ouvrez d'abord la vue Frise de l'onglet P2A");
@@ -23068,8 +23102,7 @@ function planningP2AHtml(mode){
     groupes=new Map(); L.forEach(l=>{ const k=cleG(l); if(!groupes.has(k)) groupes.set(k,[]); groupes.get(k).push(l); });
     cles=[...groupes.keys()].sort((a,b)=>a.localeCompare(b,"fr",{numeric:true,sensitivity:"base"}));
   }
-  const corps=p2aVueFrise(groupes,cles,D.an,true);
-  APP.p2a.dernier=D;
+  const corps=planningP2ATableau(groupes,cles,D.an);
   /* styles de la frise repris tels quels de la console */
   let css="";
   for(const sh of document.styleSheets){ let r=[]; try{ r=sh.cssRules; }catch(e){ continue; }
@@ -23079,7 +23112,15 @@ function planningP2AHtml(mode){
     `@page{size:A3 landscape;margin:8mm 8mm 10mm}
 *{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;color:#1f2a44;margin:0;font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pl-h{display:flex;align-items:center;gap:14px;margin-bottom:8px}.pl-h img{height:44px}.pl-h h1{font-size:20pt;margin:0}.pl-h .s{color:#5b6372;font-size:9.5pt}
-.pv-frise{gap:6px 8px!important}.pv-carte{break-inside:avoid;page-break-inside:avoid}
+.pl-tab{width:100%;border-collapse:collapse;table-layout:fixed}
+.pl-tab th{background:#eef1f6;color:#3c4a6b;font-size:10pt;text-align:left;padding:5px 7px;border:1px solid #b9c0cc}
+.pl-tab td{border:1px solid #c9ced8;vertical-align:top;padding:5px}
+.pl-tab tbody.pl-u{break-inside:avoid;page-break-inside:avoid}
+.pl-grp td{background:#dfe5ef;font-weight:bold;font-size:10.5pt;padding:5px 7px}.pl-grp span{font-weight:normal;font-size:8.5pt;color:#5b6372;margin-left:10px}
+.pl-proj{font-size:9.5pt}.pl-proj small{display:block;color:#7a7f8a;font-size:8pt;margin-top:2px}
+.pl-tab .pl-auj{background:#F3F8FD}
+.pl-c{margin:0 0 5px!important;padding:5px 7px!important}.pl-c:last-child{margin-bottom:0!important}
+.pv-carte{break-inside:avoid;page-break-inside:avoid}
 .pv-fg,.pv-fc{break-inside:avoid}.pv-plier{cursor:default}.pv-fh{position:static!important}
 .pv-avb{background:#2F5597;color:#fff}</style></head><body>`+
     '<div class="pl-h"><img src="'+IMG_LOGO_SDIS+'" alt=""><div><h1>Planning du P2A '+esc(an)+'</h1><div class="s">'+
@@ -24046,11 +24087,14 @@ function feuilleAjout(o){
     const majTrains=()=>{ const st=v.querySelector("#fa-train"); if(!st) return; const l=trainsAnnee(san?san.value:o.annee);
       const garde=st.value;
       st.innerHTML='<option value="">'+(l.length?'Aucune pour l\'instant':'Aucune instance pour cette année')+'</option>'+
-        (colSansInstance()?'<option value="__sans">'+LIB_SANS_INST+'</option>':'')+
+        (colSansInstance()?'<option value="__sans" style="background:#E1F5EE;color:#085041;font-weight:bold">'+LIB_SANS_INST+'</option>':'')+
         l.map(x=>'<option value="'+x.id+'">'+esc(x.libelle)+'</option>').join("");
       if(garde==="__sans" && colSansInstance()) st.value="__sans";
       const com=v.querySelector("#fa-train-com"); if(com){ const z=com.closest("label,.champ,div"); const off=st.value==="__sans"; com.disabled=off; if(off) com.value=""; com.placeholder=off?"Sans objet":""; } };
     majTrains();
+    const teinte=()=>{ const st=v.querySelector("#fa-train"); if(!st) return; const on=st.value==="__sans";
+      st.style.background=on?"#E1F5EE":""; st.style.color=on?"#085041":""; st.style.fontWeight=on?"bold":""; };
+    if(v.querySelector("#fa-train")) v.querySelector("#fa-train").addEventListener("change",teinte);
     if(v.querySelector("#fa-train")) v.querySelector("#fa-train").addEventListener("change",()=>{ const com=v.querySelector("#fa-train-com"), off=v.querySelector("#fa-train").value==="__sans"; if(com){ com.disabled=off; if(off) com.value=""; com.placeholder=off?"Sans objet":""; } });
     if(san) san.onchange=majTrains;
     v.querySelector("#fa-ok").onclick=()=>{
