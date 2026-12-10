@@ -2369,6 +2369,7 @@ tr.et-implique>td{background:#fffcf5}
 .obj-repli{display:block;border:0;background:none;padding:2px 0 0;font-size:12px;color:#5b6372;cursor:pointer}.obj-repli:hover{color:#2A9D8F}
 .obj-det td{background:#f7faf9;font-size:12px}
 .obj-lien{border:0;background:none;color:#2A6F97;font-size:12px;cursor:pointer;margin-right:8px}
+.obj-sansinst{font-size:12px;color:#7a7f8a;font-style:italic}.obj-sansinst-c{display:flex;align-items:flex-start;gap:4px;font-size:11px;color:#7a7f8a;margin-top:3px;cursor:pointer;font-style:italic;line-height:1.3}.obj-sansinst-c input{width:auto!important;height:auto!important;margin:1px 0 0!important;flex:none}
 .obj-warn{font-size:12px;color:#8a5300;font-weight:bold}
 .obj-inst{font-size:12.5px;color:#2A6F97}
 .obj-synth{font-size:13px;color:var(--gris)}.obj-synth b{color:#8a5300}
@@ -2762,7 +2763,7 @@ const DEF = {
   colMillesime:"Millesime_P2A",
   colSup:"MEC_2023",
   colSup2:"PAPRIPACT",
-  colObjAvct:"Avancement_Objectif", colObjLien:"Objectif", colTacheObj:"Objectif",
+  colObjAvct:"Avancement_Objectif", colObjLien:"Objectif", colTacheObj:"Objectif", colSansInst:"",
   colJournalTexte:"Journal_bord",
   /* historique des modifications faites depuis le widget */
   tblHm:"", colHmLien:"ID_Projet_Action_AV", colHmDate:"Date", colHmAuteur:"Auteur",
@@ -2823,6 +2824,7 @@ const CHAMPS_REGLAGES = [
     ["colSup","Lien MEC 2023 (champ complémentaire de l'identité)"],
     ["colSup2","Lien PAPRIPACT (champ complémentaire de l'identité)"],
     ["colObjAvct","Avancement saisi d'un objectif annuel"],
+    ["colSansInst","Objectif sans passage en instance (bascule ; détectée seule si vide)"],
     ["colObjLien","Objectif auquel une action MEO est rattachée (référence)"],
     ["colJournalTexte","Journal de bord (colonne texte)"]
   ]},
@@ -6942,7 +6944,8 @@ function vueObjectifs(p){
         '<td>'+(c.colStatut?editeur(t,o,c.colStatut):"—")+'</td>'+
         '<td>'+editeur(t,o,c.colPorteur)+'</td>'+
         '<td>'+editeur(t,o,c.colEch)+'</td>'+
-        '<td class="obj-inst">'+(inf.inst?esc(inf.inst):'<span class="obj-warn">⚠ à compléter</span>')+'</td>'+
+        '<td class="obj-inst">'+(sansInstance(o)&&colSansInstance()?'':(inf.inst&&!sansInstance(o)?esc(inf.inst):(sansInstance(o)?'<span class="obj-sansinst">'+LIB_SANS_INST+'</span>':'<span class="obj-warn">⚠ à compléter</span>')))+
+          (colSansInstance()?'<label class="obj-sansinst-c"><input type="checkbox" data-sansinst="'+o.id+'"'+(sansInstance(o)?' checked':'')+'> '+LIB_SANS_INST+'</label>':'')+'</td>'+
         '<td>'+(colAv?champAvct(t,o,colAv,av,interrompu(o)):'<div class="fige" style="'+styleAvct(av,interrompu(o))+'">'+(av==null?"—":av+" %")+'</div>')+'</td>'+
         '<td><button class="btn-sup" data-sup="'+o.id+'" title="Supprimer l\'objectif">✕</button></td></tr>';
       if(ouvert || (!nR && S.objOuverts.has(o.id))) h+='<tr class="obj-det"><td colspan="7">'+
@@ -6964,6 +6967,7 @@ function vueObjectifs(p){
     if(!await confirmerSuppression("Supprimer définitivement cet objectif du document Grist ?")) return;
     await supprimer(t,Number(b.dataset.sup)); await charger(); if(await renumeroterMEO(p.id)) await charger(); rendreListe(); rendreProjet();
   });
+  document.querySelectorAll("#corps [data-sansinst]").forEach(b=>b.onchange=()=>objLier(t,Number(b.dataset.sansinst),colSansInstance(),b.checked));
   document.querySelectorAll("#corps [data-obj-repli]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const id=Number(b.dataset.objRepli);
     if(S.objOuverts.has(id)) S.objOuverts.delete(id); else S.objOuverts.add(id); vueObjectifs(p); });
   document.querySelectorAll("#corps [data-detache-t]").forEach(b=>b.onclick=()=>objLier(c.tblTache,Number(b.dataset.detacheT),c.colTacheObj,0));
@@ -18689,7 +18693,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="08/12/2026 · 19 h 15";
+const CONSOLE_VERSION="10/12/2026 · 11 h 45";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -22796,6 +22800,7 @@ function rvInstance(r){
     const c=S.cfg, p=r.p||r.x;
     /* instances à programmer (période sans date) en rouge */
     if(estObjectif(r.x)){
+      if(sansInstance(r.x)) return '<span class="rv-vide">'+LIB_SANS_INST+'</span>';
       const l=objInstances(r.x,p);
       if(!l.length) return '<span class="rv-vide">—</span>';
       return l.map(j=>{ const t=j.periode.libelle+(c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?" · "+txt(j.ligne[c.colInsCommentaire]).trim():"");
@@ -22939,6 +22944,123 @@ async function revueP2AImprimer(mode){
     setTimeout(()=>fr.remove(),60000); },250); };
   fr.srcdoc=html;
 }
+/* =======================================================================
+   Planning P2A (PDF A3 paysage) : Gantt de l'année, filtres de l'onglet P2A.
+   Lignes : AV, MEO et objectifs inscrits ; les MEO / objectifs sous leur PEPS.
+   Barre début → échéance ; losanges d'instances (passée noir, à venir bleu,
+   à programmer orange) ; trait rouge = aujourd'hui.
+   ======================================================================= */
+function planningP2AHtml(mode){
+  const c=S.cfg, an=Number(progAnnee())||new Date().getFullYear();
+  const svArch=S.voirArchives, svPer=S.prog.per; let ps;
+  S.voirArchives=true; S.prog.per="__aucun"; try{ ps=projetsFiltres(); }finally{ S.voirArchives=svArch; S.prog.per=svPer; }
+  const mil=p2aMillesimes(), L=p2aLignes(ps,mil).filter(l=>l.estAction || natureDe(l.x)!=="PEPS");
+  const t0=Date.UTC(an,0,1)/1000, t1=Date.UTC(an+1,0,1)/1000, span=t1-t0, auj=aujourdHuiUTC();
+  const pos=t=>Math.max(0,Math.min(100,(t-t0)/span*100));
+  const cleG=l=>mode==="sponsor"?((c.colSponsor?(lire(c.tblMain,l.x,c.colSponsor)||lire(c.tblMain,l.p,c.colSponsor)):"").trim()||"Sans sponsor CODIR")
+                                 :(lire(c.tblMain,l.p,c.colGroupement)||"Sans groupement");
+  const refs=(v)=>(estListe(v)?v.slice(1):[v]).map(x=>Number(refBrut(x))).filter(Boolean);
+  const instDe=(l,role)=>{
+    const p=l.p;
+    if(role==="obj") return objInstances(l.x,p).map(j=>({date:Number(j.ligne[c.colInsDate])||null,periode:j.periode,lib:j.periode.libelle}));
+    let I=[]; try{ I=instancesDe(p); }catch(e){}
+    if(role==="meo") I=I.filter(j=>c.colInsAction && refs(j.ligne[c.colInsAction]).includes(l.x.id));
+    else if(role==="peps") I=I.filter(j=>!c.colInsAction || !refs(j.ligne[c.colInsAction]).length);
+    return I.map(j=>({date:j.date||null,periode:j.periode,lib:j.libelle||""}));
+  };
+  const losanges=I=>I.map(j=>{
+    const t=j.date || (j.periode&&(j.periode.debut||j.periode.fin)) || null;
+    if(!t || t<t0 || t>=t1) return "";
+    const cl=!j.date?"pl-aprog":(j.date<auj?"pl-pass":"pl-venir");
+    return '<i class="pl-ins '+cl+'" style="left:'+pos(t).toFixed(2)+'%" title="'+esc(j.lib)+'"></i>';
+  }).join("");
+  const barre=(x,cls)=>{
+    const d=Number(x[c.colDebut])||null, e=Number(x[c.colEch])||null;
+    if(!d && !e) return '<span class="pl-adater">à dater</span>';
+    if(!d || d===e) return (e>=t0&&e<t1)?'<i class="pl-pt '+cls+'" style="left:'+pos(e).toFixed(2)+'%"></i>':'<span class="pl-hors">'+(e<t0?"◂ ":"")+dateVersFR(e)+(e>=t1?" ▸":"")+'</span>';
+    const a=Math.min(d,e), b=Math.max(d,e);
+    if(b<t0 || a>=t1) return '<span class="pl-hors">'+dateVersFR(a)+' → '+dateVersFR(b)+'</span>';
+    const g=pos(a), w=Math.max(0.6,pos(b)-g);
+    return '<i class="pl-b '+cls+(a<t0?' pl-g':'')+(b>=t1?' pl-d':'')+'" style="left:'+g.toFixed(2)+'%;width:'+w.toFixed(2)+'%"></i>';
+  };
+  const ajd=(auj>=t0&&auj<t1)?'<i class="pl-auj" style="left:'+pos(auj).toFixed(2)+'%"></i>':'';
+  const grille='<span class="pl-grille">'+Array.from({length:12},(_,m)=>'<i style="left:'+pos(Date.UTC(an,m,1)/1000).toFixed(2)+'%"></i>').join("")+'</span>';
+  const ligneHtml=(type,lib,sous,x,role,l)=>'<tr class="pl-l pl-'+role+'"><td class="pl-lib"><span class="rv-type t-'+type.toLowerCase()+'">'+type+'</span>'+esc(lib)+
+      (sous?'<small>'+esc(sous)+'</small>':'')+'</td><td class="pl-tl">'+grille+ajd+barre(x,"pl-c-"+role)+losanges(instDe(l,role))+'</td></tr>';
+  /* groupes → unités (AV seule, ou PEPS + ses MEO / objectifs) */
+  const groupes=new Map();
+  L.forEach(l=>{ const k=cleG(l); if(!groupes.has(k)) groupes.set(k,[]); groupes.get(k).push(l); });
+  const cles=[...groupes.keys()].sort((a,b)=>a.localeCompare(b,"fr",{numeric:true,sensitivity:"base"}));
+  const mois=["Janv.","Févr.","Mars","Avr.","Mai","Juin","Juil.","Août","Sept.","Oct.","Nov.","Déc."];
+  const tete='<tr class="pl-th"><th class="pl-lib">'+(mode==="sponsor"?"Sponsor CODIR":"Groupement")+' · action</th><th class="pl-tl"><div class="pl-mois">'+
+    mois.map((m,i)=>'<span style="left:'+pos(Date.UTC(an,i,1)/1000).toFixed(2)+'%;width:'+(pos(Date.UTC(an,i+1,1)/1000)-pos(Date.UTC(an,i,1)/1000)).toFixed(2)+'%">'+m+'</span>').join("")+
+    '</div><div class="pl-trim">'+[1,2,3,4].map(q=>'<span style="left:'+((q-1)*25)+'%;width:25%">T'+q+' '+an+'</span>').join("")+'</div></th></tr>';
+  let corps="", nb=0;
+  cles.forEach(k=>{
+    const l=groupes.get(k), blocs=new Map(), seules=[];
+    l.forEach(x=>{ if(x.estAction){ if(!blocs.has(x.p.id)) blocs.set(x.p.id,{p:x.p,l:[]}); blocs.get(x.p.id).l.push(x); } else seules.push(x); });
+    const nO=l.filter(x=>x.estAction&&estObjectif(x.x)).length, nM=l.filter(x=>x.estAction&&!estObjectif(x.x)).length, nA=seules.length;
+    corps+='<tbody class="pl-u"><tr class="pl-grp"><td colspan="2">'+esc(k)+'<span>'+[nA?nA+" AV":"",nM?nM+" MEO":"",nO?nO+" objectif"+(nO>1?"s":""):""].filter(Boolean).join(" · ")+'</span></td></tr></tbody>';
+    const unites=[...seules.map(x=>({code:rvCode(x.x),av:x})),...[...blocs.values()].map(b=>({code:rvCode(b.p),b}))]
+      .sort((a,b)=>String(a.code||"zz").localeCompare(String(b.code||"zz"),"fr",{numeric:true}));
+    unites.forEach(u=>{
+      corps+='<tbody class="pl-u">';
+      if(u.av){ nb++; corps+=ligneHtml("AV",rvIntitule(u.av.x),lire(c.tblMain,u.av.x,c.colPorteur),u.av.x,"av",u.av); }
+      else{
+        const p=u.b.p, natP=natureDe(p)==="PEPS"?"PEPS":"AV";
+        corps+=ligneHtml(natP,rvIntitule(p),lire(c.tblMain,p,c.colPorteur),p,"peps",{p,x:p});
+        u.b.l.sort((a,b)=>String(lire(c.tblMain,a.x,c.colActKey)||lire(c.tblMain,a.x,c.colLibelle)).localeCompare(String(lire(c.tblMain,b.x,c.colActKey)||lire(c.tblMain,b.x,c.colLibelle)),"fr",{numeric:true}))
+          .forEach(x=>{ nb++; const o=estObjectif(x.x), d=decouperLibelleAction(lire(c.tblMain,x.x,c.colLibelle));
+            corps+=ligneHtml(o?"OBJ":"MEO",(d.texte||lire(c.tblMain,x.x,c.colLibelle)).replace(/^\d{4}_+/,""),lire(c.tblMain,x.x,c.colPorteur),x.x,o?"obj":"meo",x); });
+      }
+      corps+='</tbody>';
+    });
+  });
+  const filtres=(typeof filtresActifsTexte==="function"?filtresActifsTexte():"");
+  const css=`@page{size:A3 landscape;margin:9mm 9mm 11mm}
+*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;color:#1f2a44;font-size:8.4pt;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pl-h{display:flex;align-items:center;gap:14px;margin-bottom:6px}.pl-h img{height:46px}.pl-h h1{font-size:18pt;margin:0}.pl-h .s{color:#5b6372;font-size:9pt}
+table{width:100%;border-collapse:collapse;table-layout:fixed}col.c1{width:118mm}
+.pl-th th{position:sticky;top:0;background:#fff;border-bottom:1.5px solid #9aa3b5;padding:0;font-weight:normal;text-align:left;vertical-align:bottom}
+th.pl-lib{padding:4px 6px;color:#5b6372;font-size:8pt}
+.pl-mois,.pl-trim{position:relative;height:15px}.pl-mois span,.pl-trim span{position:absolute;top:0;text-align:center;font-size:7.6pt;color:#3c4a6b;border-left:1px solid #d5d9e1}
+.pl-trim span{font-weight:bold;background:#f1f3f7;border-left:1px solid #b9c0cc}
+tbody.pl-u{break-inside:avoid;page-break-inside:avoid}
+.pl-grp td{background:#e9edf4;font-weight:bold;font-size:10pt;padding:5px 6px;border-top:6px solid #fff}.pl-grp span{font-weight:normal;font-size:8pt;color:#5b6372;margin-left:10px}
+.pl-l td{border-bottom:1px solid #eceef2;height:19px;padding:0}
+td.pl-lib{padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}td.pl-lib small{color:#8a909b;font-size:7pt;margin-left:6px}
+.pl-peps td.pl-lib{font-weight:bold}.pl-meo td.pl-lib,.pl-obj td.pl-lib{padding-left:16px}
+.rv-type{display:inline-block;color:#fff;font-weight:bold;font-size:6.6pt;padding:0 4px;border-radius:3px;margin-right:5px;min-width:28px;text-align:center}
+.t-peps{background:#E07B39}.t-av{background:#2F5597}.t-meo{background:#7F77DD}.t-obj{background:#2A9D8F}
+td.pl-tl{position:relative}
+.pl-grille i{position:absolute;top:0;bottom:0;border-left:1px dotted #dfe3ea}
+.pl-auj{position:absolute;top:0;bottom:0;border-left:1.5px solid #C0392B;z-index:3}
+.pl-b{position:absolute;top:5px;height:9px;border-radius:3px;z-index:1}
+.pl-g{border-top-left-radius:0;border-bottom-left-radius:0}.pl-d{border-top-right-radius:0;border-bottom-right-radius:0}
+.pl-pt{position:absolute;top:5px;width:9px;height:9px;border-radius:50%;margin-left:-4px;z-index:1}
+.pl-c-av{background:#85A6D8}.pl-c-peps{background:#F0B88E}.pl-c-meo{background:#B5B0EE}.pl-c-obj{background:#7FCFC2}
+.pl-ins{position:absolute;top:4px;width:9px;height:9px;margin-left:-4.5px;transform:rotate(45deg);z-index:4;border:1px solid #fff}
+.pl-pass{background:#1f2a44}.pl-venir{background:#2A6F97}.pl-aprog{background:#D9822B}
+.pl-adater,.pl-hors{position:absolute;left:6px;top:3px;font-size:7.4pt;color:#9aa1ad;font-style:italic}
+.pl-leg{margin-top:8px;font-size:8pt;color:#4a5160;display:flex;gap:16px;flex-wrap:wrap;align-items:center}.pl-leg i{display:inline-block;vertical-align:middle;margin-right:4px}
+.pl-leg .lb{width:22px;height:8px;border-radius:2px}.pl-leg .ll{width:8px;height:8px;transform:rotate(45deg)}.pl-leg .la{width:2px;height:12px;background:#C0392B}`;
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Planning P2A '+an+'</title><style>'+css+'</style></head><body>'+
+    '<div class="pl-h"><img src="'+IMG_LOGO_SDIS+'" alt=""><div><h1>Planning du P2A '+an+'</h1><div class="s">'+nb+' actions (AV, MEO, objectifs) · regroupement par '+(mode==="sponsor"?"sponsor CODIR":"groupement")+
+      (filtres?' · filtres : '+esc(filtres):'')+' · édition du '+dateVersFR(auj)+'</div></div></div>'+
+    (nb?'<table><colgroup><col class="c1"><col></colgroup><thead>'+tete+'</thead>'+corps+'</table>':'<p>Aucune action inscrite au P2A '+an+' avec les filtres actuels.</p>')+
+    '<div class="pl-leg"><span><i class="lb" style="background:#85A6D8"></i>AV</span><span><i class="lb" style="background:#F0B88E"></i>PEPS</span><span><i class="lb" style="background:#B5B0EE"></i>MEO</span><span><i class="lb" style="background:#7FCFC2"></i>Objectif</span>'+
+    '<span>barre : début → échéance (point : échéance seule)</span><span><i class="ll" style="background:#1f2a44"></i>instance passée</span><span><i class="ll" style="background:#2A6F97"></i>instance à venir</span>'+
+    '<span><i class="ll" style="background:#D9822B"></i>instance à programmer</span><span><i class="la"></i>aujourd\'hui</span></div></body></html>';
+}
+function planningP2AImprimer(mode){
+  const html=planningP2AHtml(mode);
+  const fr=document.createElement("iframe");
+  fr.style.cssText="position:fixed;left:-20000px;top:0;width:1580px;height:1100px;border:0;";
+  document.body.appendChild(fr);
+  fr.onload=()=>{ setTimeout(()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast("Impression impossible : "+e.message,true); }
+    setTimeout(()=>fr.remove(),60000); },250); };
+  fr.srcdoc=html;
+}
 /* choix du regroupement, sous le bouton */
 function revueP2AMenu(ancre){
   document.querySelectorAll(".rv-menu").forEach(x=>x.remove());
@@ -22946,12 +23068,16 @@ function revueP2AMenu(ancre){
   m.className="bdg-menu rv-menu";
   m.innerHTML='<div class="rv-menu-t">Revue P2A — regrouper par</div>'+
     '<button type="button" data-rv="groupement">🏢 Groupement</button>'+
-    (S.cfg.colSponsor?'<button type="button" data-rv="sponsor">👤 Sponsor CODIR</button>':'');
+    (S.cfg.colSponsor?'<button type="button" data-rv="sponsor">👤 Sponsor CODIR</button>':'')+
+    '<div class="rv-menu-t" style="margin-top:6px">Planning P2A (A3) — regrouper par</div>'+
+    '<button type="button" data-pl="groupement">📅 Groupement</button>'+
+    (S.cfg.colSponsor?'<button type="button" data-pl="sponsor">📅 Sponsor CODIR</button>':'');
   document.body.appendChild(m);
   const r=ancre.getBoundingClientRect();
   m.style.top=(r.bottom+4)+"px";
   m.style.left=Math.max(6,Math.min(r.left,window.innerWidth-m.offsetWidth-6))+"px";
   m.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{ m.remove(); toast("Préparation de la revue P2A…"); try{ revueP2AImprimer(b.dataset.rv); }catch(e){ toast("Revue impossible : "+e.message,true); } });
+  m.querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{ m.remove(); toast("Préparation du planning P2A… (choisir A3 paysage à l'impression si besoin)"); try{ planningP2AImprimer(b.dataset.pl); }catch(e){ toast("Planning impossible : "+e.message,true); } });
   setTimeout(()=>document.addEventListener("mousedown",function hors(e){ if(!m.contains(e.target)){ m.remove(); document.removeEventListener("mousedown",hors); } }),0);
 }
 
@@ -22963,7 +23089,7 @@ function p2aInfosAction(l){
   const c=S.cfg, x=l.x, obj=estObjectif(x);
   const d=decouperLibelleAction(lire(c.tblMain,x,c.colActKey)||""), d2=d.num?d:decouperLibelleAction(lire(c.tblMain,x,c.colLibelle));
   let inst="";
-  if(obj) inst=objInstances(x,l.p).map(j=>j.periode.libelle+(c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?" · "+txt(j.ligne[c.colInsCommentaire]).trim():"")).join(" ; ");
+  if(obj) inst=sansInstance(x)?LIB_SANS_INST:objInstances(x,l.p).map(j=>j.periode.libelle+(c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?" · "+txt(j.ligne[c.colInsCommentaire]).trim():"")).join(" ; ");
   else { try{ inst=p2aInstancesTexte(l).replace(/\n/g," ; "); }catch(e){} }
   const libL=lire(c.tblMain,x,c.colLibelle);
   return {obj, num:d2.num||(obj?"OBJ":"MEO"), lib:(libL?(decouperLibelleAction(libL).texte||libL):"")||(d2.num?d2.texte:"")||libelleAction(x),
@@ -23184,13 +23310,22 @@ function objInstances(a,p){
 }
 function projetDeAction(a){ return (S.data.main||[]).find(p=>estProjet(p) && actionsDe(p).some(x=>x.id===a.id)) || null; }
 /* éléments manquants d'un objectif de l'année en cours ou à venir, non terminé */
+/* objectif sans passage en instance : bascule « Sans_Instance » (casse indifférente) de la table principale */
+const LIB_SANS_INST="Aucune instance ni EQDIR nécessaire";
+function colSansInstance(){
+  const c=S.cfg; if(c.colSansInst && infoCol(c.tblMain,c.colSansInst)) return c.colSansInst;
+  const cols=(S.cols&&S.cols[c.tblMain])||null;
+  const ids=cols?(Array.isArray(cols)?cols.map(x=>x.id||x.colId||x):Object.keys(cols)):Object.keys((S.data.main||[])[0]||{});
+  return ids.find(k=>/^sans_?instance$/i.test(String(k)))||null;
+}
+function sansInstance(a){ const col=colSansInstance(); return !!(col && a && a[col]); }
 function objManques(a,p){
   const c=S.cfg, an=anneeObjectif(a), cur=new Date().getFullYear();
   if(!an || Number(an)<cur || interrompu(a)) return [];
   const av=pct(a[c.colAvancement]); if(av!=null && av>=100) return [];
   const m=[];
   if(c.colEch && !Number(a[c.colEch])) m.push("échéance");
-  if(periodesActives() && c.colInsPeriode && !objInstances(a,p||projetDeAction(a)).length) m.push("instance");
+  if(periodesActives() && c.colInsPeriode && !sansInstance(a) && !objInstances(a,p||projetDeAction(a)).length) m.push("instance");
   return m;
 }
 function objectifsACompleter(){
@@ -23357,6 +23492,7 @@ async function p2aExcelModele(L,mil){
   const anEch=t=>t?new Date(t*1000).getUTCFullYear():null;
   const instTxt=(l)=>{
     if(l.estAction && estObjectif(l.x)){
+      if(sansInstance(l.x)) return LIB_SANS_INST;
       return objInstances(l.x,l.p).map(j=>j.periode.libelle+(c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?" — "+txt(j.ligne[c.colInsCommentaire]).trim():"")).join("\n");
     }
     try{ return p2aInstancesTexte(l); }catch(e){ return ""; }
