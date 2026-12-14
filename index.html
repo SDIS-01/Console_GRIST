@@ -6907,18 +6907,21 @@ function objPuce(tableId,r,col){
 function tachesDuProjet(p){ const out=[]; [p].concat(actionsDe(p)).forEach(a=>{ try{ tachesDe(a).forEach(t=>{ if(!out.includes(t)) out.push(t); }); }catch(e){} }); return out; }
 /* avancement suggéré d'un objectif : moyenne de ses tâches (saisies dedans + rattachées) ; interrompues exclues sauf si toutes */
 function objSuggestion(o,p){
-  const c=S.cfg; if(!c.colTacheAvancement) return null;
-  let ts=[]; try{ ts=tachesDe(o).slice(); }catch(e){}
-  try{ objRattaches(o,p||projetDeAction(o)).ta.forEach(t=>{ if(!ts.includes(t)) ts.push(t); }); }catch(e){}
-  if(!ts.length) return null;
-  const act=ts.filter(t=>!statutInterrompu(c.tblTache,t,c.colTacheStatut)), base=act.length?act:ts;
-  const v=base.map(t=>pct(t[c.colTacheAvancement])||0);
-  return {val:Math.round(v.reduce((a,b)=>a+b,0)/v.length), nb:base.length};
+  const c=S.cfg;
+  let ts=[], ms=[];
+  if(c.colTacheAvancement){ try{ ts=tachesDe(o).slice(); }catch(e){} }
+  try{ const R=objRattaches(o,p||projetDeAction(o)); if(c.colTacheAvancement) R.ta.forEach(t=>{ if(!ts.includes(t)) ts.push(t); }); ms=R.me.slice(); }catch(e){}
+  if(!ts.length && !ms.length) return null;
+  /* chaque tâche et chaque MEO rattachée compte pour une unité ; les interrompues sont écartées sauf si tout l'est */
+  const tA=ts.filter(t=>!statutInterrompu(c.tblTache,t,c.colTacheStatut)), mA=ms.filter(m=>!interrompu(m));
+  const tout=!tA.length&&!mA.length, tB=tout?ts:tA, mB=tout?ms:mA;
+  const v=tB.map(t=>pct(t[c.colTacheAvancement])||0).concat(mB.map(m=>pct(m[c.colAvancement])||0));
+  return {val:Math.round(v.reduce((a,b)=>a+b,0)/v.length), nbT:tB.length, nbM:mB.length};
 }
 function objSuggestionHtml(o,p,saisi){
   const sg=objSuggestion(o,p); if(!sg) return "";
   const ecart=saisi!=null && Math.abs(sg.val-saisi)>15;
-  return '<div class="obj-sugg'+(ecart?' obj-sugg-ecart':'')+'">Suggéré : <b>'+sg.val+' %</b> (moyenne de '+sg.nb+' tâche'+(sg.nb>1?'s':'')+')'+
+  return '<div class="obj-sugg'+(ecart?' obj-sugg-ecart':'')+'">Suggéré : <b>'+sg.val+' %</b> (moyenne de '+[sg.nbT?sg.nbT+' tâche'+(sg.nbT>1?'s':''):'',sg.nbM?sg.nbM+' MEO':''].filter(Boolean).join(' et ')+')'+
     (saisi!==sg.val?' <button type="button" class="obj-sugg-b" data-sugg="'+o.id+'" data-sugg-v="'+sg.val+'">Reprendre</button>':'')+'</div>';
 }
 async function objReprendreSuggestion(id,val){
@@ -18782,7 +18785,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="14/12/2026 · 18 h 35";
+const CONSOLE_VERSION="14/12/2026 · 18 h 40";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
