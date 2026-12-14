@@ -7793,6 +7793,16 @@ function calProposees(type){
   const passees=l.filter(x=>x.date<auj), avenir=l.filter(x=>x.date>=auj);
   return (passees.length?[passees[passees.length-1]]:[]).concat(avenir);
 }
+/* « Autre date… » : la séance est ajoutée au calendrier des instances ; renvoie son id */
+async function calAjouterSeance(instance,date){
+  const c=S.cfg; if(!c.tblCalendrier || !c.colCalInstance || !c.colCalDate || !date) return null;
+  const ii=infoCol(c.tblCalendrier,c.colCalInstance), id=infoCol(c.tblCalendrier,c.colCalDate);
+  if(!ii || !id || /^Ref/.test(ii.type)) return null;
+  const champs={[c.colCalInstance]:instance,[c.colCalDate]:/^Date/.test(id.type)||id.type==="Numeric"||id.type==="Int"?date:dateVersFR(date)};
+  const dej=calSeances().find(x=>x.instance===instance && x.date===date); if(dej) return dej.id;
+  try{ const nid=await ajouter(c.tblCalendrier,champs); if(nid) toast("Séance "+instance+" du "+dateVersFR(date)+" ajoutée au calendrier"); return nid||null; }
+  catch(e){ toast("Ajout au calendrier impossible : "+e.message,true); return null; }
+}
 function calLibelle(x){ return x.libelle || (x.instance+" du "+dateVersFR(x.date)); }
 function calChampsHtml(prefixe,libelleChamp,c,cles){
   const types=calTypes();
@@ -7856,12 +7866,18 @@ function brancherAjout(p,prefixe,cles,extras,alerte){
       const ssCal=$("#"+prefixe+"-cal-seance");
       if(ssCal && !ssCal.value){ toast("Choisissez l'instance et la séance (ou « Autre date… »).",true); return; }
       const libRef=ssCal && calLibelleRef();
-      if(libRef && ssCal.value==="autre"){ toast("Le libellé est lié au calendrier : choisissez une séance, ou ajoutez la date dans Calendrier_Instance.",true); return; }
-      const lib=libRef ? Number(ssCal.value) : valeurChamp(prefixe+"-libelle",c[cles.table],c[cles.lib]);
+      let seanceId=ssCal&&ssCal.value!=="autre"?Number(ssCal.value):null;
+      if(ssCal && ssCal.value==="autre"){
+        const dA=frVersDate($("#"+prefixe+"-date").value), tA=$("#"+prefixe+"-cal-type")?$("#"+prefixe+"-cal-type").value:"";
+        if(!dA){ toast("Date invalide : saisissez-la au format jj/mm/aaaa.",true); return; }
+        if(tA) seanceId=await calAjouterSeance(tA,dA);
+        if(libRef && !seanceId){ toast("La séance n'a pas pu être ajoutée au calendrier.",true); return; }
+      }
+      const lib=libRef ? seanceId : valeurChamp(prefixe+"-libelle",c[cles.table],c[cles.lib]);
       if(!lib){ toast(alerte,true); return; }
       champs={[c[cles.lib]]:lib};
-      if(ssCal && ssCal.value!=="autre" && c.colInsSeance && c.colInsSeance!==c.colInsLibelle && infoCol(c[cles.table],c.colInsSeance))
-        champs[c.colInsSeance]=Number(ssCal.value);
+      if(seanceId && c.colInsSeance && c.colInsSeance!==c.colInsLibelle && infoCol(c[cles.table],c.colInsSeance))
+        champs[c.colInsSeance]=seanceId;
       if(c[cles.date]){
         const d=frVersDate($("#"+prefixe+"-date").value);
         if(d===undefined){ toast("Date invalide : saisissez-la au format jj/mm/aaaa.",true); return; }
@@ -8043,7 +8059,7 @@ function brancherProgrammation(p){
       ss.innerHTML='<option value="">Séance…</option>'+
         (pref.length?'<optgroup label="Dans la période prévue">'+pref.map(x=>'<option value="'+x.id+'">'+esc(dateVersFR(x.date))+'</option>').join("")+'</optgroup>':'')+
         (autres.length?'<optgroup label="Autres séances à venir">'+autres.map(x=>'<option value="'+x.id+'">'+esc(dateVersFR(x.date))+'</option>').join("")+'</optgroup>':'')+
-        '<option value="autre">Autre date…</option>';
+        '<option value="autre">Autre date… (ajoutée au calendrier)</option>';
       if(pref.length===1) ss.value=String(pref[0].id);
       if(wrap) wrap.hidden=ss.value!=="autre"; majAff();
     };
@@ -8057,7 +8073,9 @@ function brancherProgrammation(p){
       if(!ss.value){ toast("Choisissez la séance (ou « Autre date… »).",true); return; }
       if(ss.value==="autre"){
         d=frVersDate($("#ip-date").value);
-        if(calLibelleRef()){ toast("Le libellé est lié au calendrier : choisissez une séance, ou ajoutez la date dans Calendrier_Instance.",true); return; }
+        if(d===undefined || d===null){ toast("Date invalide : saisissez-la au format jj/mm/aaaa.",true); return; }
+        seance=await calAjouterSeance(st.value,d);
+        if(calLibelleRef() && !seance){ toast("La séance n'a pas pu être ajoutée au calendrier.",true); return; }
       }else{ const x=calSeances().find(y=>y.id===Number(ss.value)); d=x?x.date:null; seance=x?x.id:null; }
       lib=calLibelleRef()?seance:st.value;
     }else{
@@ -18785,7 +18803,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="14/12/2026 · 18 h 40";
+const CONSOLE_VERSION="14/12/2026 · 19 h 00";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -24374,7 +24392,11 @@ function feuilleAjout(o){
       (o.annees?'<label>Année du P2A</label><select id="fa-an">'+o.annees.map(a=>'<option'+(a===o.annee?' selected':'')+'>'+a+'</option>').join("")+'</select>':'')+
       '<label>'+esc(o.libelle)+'</label><textarea id="fa-lib"></textarea>'+
       (o.axe?'<label>Axe <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></label>'+
-        '<input type="text" id="fa-axe" list="dl-axes-ajout" autocomplete="off">'+listeAxesHtml("dl-axes-ajout",o.projet):'')+
+        (axesConnus(o.projet).length
+          ? '<select id="fa-axe-sel"><option value="">Sans axe</option>'+axesConnus(o.projet).map(x=>'<option>'+esc(x)+'</option>').join("")+
+            '<option value="__nouveau">+ Nouvel axe…</option></select>'+
+            '<input type="text" id="fa-axe" autocomplete="off" placeholder="Nom du nouvel axe" hidden style="margin-top:6px">'
+          : '<input type="text" id="fa-axe" autocomplete="off" placeholder="Premier axe du projet">'):'')+
       (o.porteur&&o.porteur.col?'<label>Porteur</label>'+champOuvert(o.porteur.t,o.porteur.col,"fa-nv-porteur"):'')+
       '<label>Date de début</label>'+champDateFR('id="fa-debut"','',dateDuJourFR())+
       '<label>'+esc(o.libelleFin||"Échéance prévue")+'</label>'+
@@ -24385,6 +24407,7 @@ function feuilleAjout(o){
       '<button class="btn-2" id="fa-annuler" style="width:100%;margin-top:9px;'+
         'padding:10px">Annuler</button></div>';
     document.body.appendChild(v);
+    { const sl=v.querySelector("#fa-axe-sel"), inp=v.querySelector("#fa-axe"); if(sl&&inp) sl.onchange=()=>{ inp.hidden=sl.value!=="__nouveau"; if(!inp.hidden) inp.focus(); }; }
     const fermer=r=>{ v.remove(); resolve(r); };
     v.onclick=e=>{ if(e.target===v) fermer(null); };
     v.querySelector("#fa-annuler").onclick=()=>fermer(null);
@@ -24415,7 +24438,8 @@ function feuilleAjout(o){
         toast("La date de fin est obligatoire (jj/mm/aaaa).",true); return; }
       if(f<d){ toast("La date de fin précède la date de début.",true); return; }
       if(san && new Date(f*1000).getUTCFullYear()!==Number(san.value)){ toast("L'échéance doit tomber en "+san.value+".",true); return; }
-      const ax=v.querySelector("#fa-axe");
+      const axSel=v.querySelector("#fa-axe-sel"), axIn=v.querySelector("#fa-axe");
+      const ax={value:axSel&&axSel.value!=="__nouveau"?axSel.value:(axIn?axIn.value:"")};
       const po=o.porteur&&o.porteur.col&&v.querySelector("#fa-nv-porteur")?valeurOuverte("fa-nv-porteur",o.porteur.t,o.porteur.col):null;
       fermer({lib,debut:d,fin:f,axe:ax?ax.value.trim():"",porteur:(po===0||po==="")?null:po,annee:san?san.value:null,
         train:v.querySelector("#fa-train")?v.querySelector("#fa-train").value:"", trainCom:v.querySelector("#fa-train-com")?v.querySelector("#fa-train-com").value.trim():""});
