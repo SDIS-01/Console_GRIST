@@ -2403,6 +2403,12 @@ tr.et-implique>td{background:#fffcf5}
 .pl-alerte{display:inline-block;margin-top:4px;font-size:11px;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:4px;padding:1px 6px}.pl-alerte-n{color:#8a5300}
 .ip-sel{display:block;width:100%;margin-top:4px;font-size:12.5px;padding:3px 4px}.ip-lib-aff{font-size:13px;padding-top:4px}
 .obj-sugg{font-size:11.5px;color:#5b6372;margin-top:3px}.obj-sugg-ecart{color:#8a5300}.obj-sugg-ecart b{color:#D9822B}.obj-sugg-b{border:1px solid #9FE1CB;background:#E1F5EE;color:#085041;border-radius:4px;font-size:11px;padding:0 6px;margin-left:4px;cursor:pointer}
+.rat-bloc{margin:12px 0 4px;border:1px solid #d5ddd9;border-radius:8px;padding:6px 10px;background:#f7faf9}
+.rat-bloc summary{cursor:pointer;font-weight:bold;color:#085041;font-size:13px}
+.rat-t{font-weight:bold;font-size:12px;color:#3c4a6b;margin:8px 0 4px}.rat-st{font-size:11.5px;color:#7a7f8a;margin:6px 0 2px 2px}
+.rat-l{display:flex!important;align-items:flex-start;gap:6px;font-size:12.5px;font-weight:normal!important;margin:2px 0!important;cursor:pointer}
+.rat-l input{width:auto!important;height:auto!important;margin:2px 0 0!important;flex:none}.rat-l small{color:#7a7f8a;margin-left:4px}
+.rat-gris span{color:#9aa1ad}.rat-deja{color:#2A6F97!important}.rat-warn{display:block;color:#8a5300!important;font-weight:bold;margin-left:0!important}
 </style>
 </head>
 <body>
@@ -3672,7 +3678,9 @@ function compareActions(a,b){
 function porteursDeTaches(p){
   /* la carte du projet est toujours là ; un objectif n'apparaît que s'il porte déjà des tâches */
   const liste=actionsDe(p).filter(a=>!estObjectif(a) || tachesDe(a).length);
-  return [p].concat(liste);
+  /* la carte du projet n'apparaît que s'il porte des tâches ou s'il n'a aucune MEO */
+  const avecMeo=actionsDe(p).some(a=>!estObjectif(a));
+  return (tachesDe(p).length || !avecMeo) ? [p].concat(liste) : liste;
 }
 
 function tachesDe(action){
@@ -6929,6 +6937,30 @@ async function objReprendreSuggestion(id,val){
   try{ await grist.docApi.applyUserActions([["UpdateRecord",c.tblMain,Number(id),{[c.colObjAvct]:pctVersStock(Number(val))}]]); toast("Avancement repris : "+val+" %"); await charger(); rendreListe(); rendreProjet(); if(S.fenetreAction) try{ rendreFenetreAction(); }catch(e){} }
   catch(e){ toast("Enregistrement impossible : "+e.message,true); }
 }
+/* formulaire « Nouvel objectif » : MEO et tâches du projet à rattacher */
+function objRattacherFormHtml(p){
+  const c=S.cfg, t=c.tblMain;
+  const lienM=c.colObjLien&&infoCol(t,c.colObjLien), lienT=c.colTacheObj&&infoCol(c.tblTache,c.colTacheObj);
+  if(!p || (!lienM && !lienT)) return "";
+  const objDe=v=>{ const id=refId(v); const o=id?(S.data.main||[]).find(x=>x.id===id):null; return o?objNum(o):""; };
+  const item=(attr,id,lib,sous,deja,grise)=>'<label class="rat-l'+(grise?' rat-gris':'')+'"><input type="checkbox" '+attr+'="'+id+'"'+(deja?' data-rat-old="1"':'')+'> <span>'+esc(lib)+
+    (sous?' <small>'+esc(sous)+'</small>':'')+(deja?' <small class="rat-deja">déjà rattachée à '+esc(deja)+'</small><small class="rat-warn" hidden>⚠ sera détachée de '+esc(deja)+'</small>':'')+'</span></label>';
+  const meos=actionsDe(p).filter(a=>!estObjectif(a));
+  const fini=a=>interrompu(a)||etatDe(a)==="termine";
+  let h='<details class="rat-bloc"><summary>Rattacher à l\'objectif <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></summary>';
+  if(lienM && meos.length){
+    h+='<div class="rat-t">Actions MEO</div>'+meos.slice().sort((a,b)=>fini(a)-fini(b)).map(a=>{ const d=decouperLibelleAction(lire(t,a,c.colLibelle));
+      return item("data-rat-m",a.id,(d.num?d.num+" · ":"")+(d.texte||lire(t,a,c.colLibelle)),"",objDe(a[c.colObjLien]),fini(a)); }).join("");
+  }
+  if(lienT){
+    const groupes=[[p,"Tâches du projet"]].concat(meos.map(a=>[a,decouperLibelleAction(lire(t,a,c.colLibelle)).num||lire(t,a,c.colLibelle)]));
+    let ht="";
+    groupes.forEach(([a,lib])=>{ let ts=[]; try{ ts=tachesDe(a); }catch(e){} if(!ts.length) return;
+      ht+='<div class="rat-st">'+esc(lib)+'</div>'+ts.map(x=>item("data-rat-t",x.id,ltSansLien(lire(c.tblTache,x,c.colTacheLibelle))||"(tâche)","",objDe(x[c.colTacheObj]),statutInterrompu(c.tblTache,x,c.colTacheStatut))).join(""); });
+    if(ht) h+='<div class="rat-t">Tâches</div>'+ht;
+  }
+  return h+'</details>';
+}
 function objRattaches(o,p){
   const c=S.cfg;
   const ta=(c.colTacheObj&&infoCol(c.tblTache,c.colTacheObj))?tachesDuProjet(p).filter(t=>refId(t[c.colTacheObj])===o.id):[];
@@ -7040,7 +7072,7 @@ async function ajouterObjectif(p){
   const r=await feuilleAjout({titre:"Nouvel objectif annuel", sous:lire(t,p,c.colLibelle), libelle:"Objectif de l'année",
     axe:false, projet:p, porteur:{t:t,col:c.colPorteur}, porteurDefaut:c.colPorteur?lire(t,p,c.colPorteur):"",
     rappel:"Ce formulaire enregistre un seul objectif. Pour en ajouter un autre, cliquez de nouveau sur « + Objectif annuel ».",
-    annees, annee:String(an0), libelleFin:"Échéance de l'objectif (obligatoire)", trains:periodesActives()});
+    annees, annee:String(an0), libelleFin:"Échéance de l'objectif (obligatoire)", trains:periodesActives(), rattacher:true});
   if(!r) return;
   const an=r.annee||String(an0);
   const meo=actionsDe(p).filter(a=>!estObjectif(a) && millesimesDe(a).some(m=>String(m).indexOf(an)>=0));
@@ -7065,6 +7097,13 @@ async function ajouterObjectif(p){
   }
   if(!poserIdAction(champs,p,r.lib,"OBJ")) return;
   const nid=await ajouter(t,champs);
+  /* MEO et tâches cochées : rattachées au nouvel objectif (et détachées de leur objectif précédent) */
+  if(nid){
+    const ua=[];
+    if(r.lierM&&r.lierM.length&&c.colObjLien&&infoCol(t,c.colObjLien)) ua.push(["BulkUpdateRecord",t,r.lierM,{[c.colObjLien]:r.lierM.map(()=>nid)}]);
+    if(r.lierT&&r.lierT.length&&c.colTacheObj&&infoCol(c.tblTache,c.colTacheObj)) ua.push(["BulkUpdateRecord",c.tblTache,r.lierT,{[c.colTacheObj]:r.lierT.map(()=>nid)}]);
+    if(ua.length) try{ await grist.docApi.applyUserActions(ua); }catch(e){ toast("Rattachements non enregistrés : "+e.message,true); }
+  }
   if(nid && r.train==="__sans"){ try{ await grist.docApi.applyUserActions([["UpdateRecord",c.tblMain,nid,{[colSansInstance()]:true}]]); }catch(e){ toast("« "+LIB_SANS_INST+" » non enregistré : "+e.message,true); } }
   else if(nid && r.train){ await creerTrain(p,Object.assign({},champs,{id:nid}),r.train,r.trainCom); }
   toast("Objectif "+an+" ajouté et inscrit au P2A "+an);
@@ -17962,8 +18001,8 @@ function projetEtActionDeLigne(id){
 function ouvrirFicheDepuisLigne(id){
   const o=projetEtActionDeLigne(id);
   if(!o.p){ toast("Ligne introuvable dans la table des projets.",true); return; }
-  ouvrirFiche(o.p, o.action ? "actions" : null);
-  /* une action : sa fenêtre s'ouvre directement, avec ses tâches */
+  ouvrirFiche(o.p, o.action ? (estObjectif(o.action)?"objectifs":"actions") : null);
+  /* une action ou un objectif : sa fenêtre s'ouvre directement, avec ses tâches */
   if(o.action && typeof ouvrirFenetreAction==="function") setTimeout(()=>{ try{ ouvrirFenetreAction(o.action.id); }catch(e){} },0);
 }
 function allerVue(vue,sous){
@@ -18689,6 +18728,14 @@ window.PONT_MODULES={
     return ids;
   },
   ouvrirFiche:id=>ouvrirFicheDepuisLigne(id),
+  /* tâche du planning : fiche du projet, onglet Tâches, tâche mise en évidence */
+  ouvrirTache:id=>{
+    const t=(S.data.taches||[]).find(x=>x.id===Number(id)); if(!t){ toast("Tâche introuvable.",true); return; }
+    const p=(S.data.main||[]).find(x=>estProjet(x) && [x].concat(actionsDe(x)).some(a=>{ try{ return tachesDe(a).includes(t); }catch(e){ return false; } }));
+    if(!p){ toast("Projet de la tâche introuvable.",true); return; }
+    ouvrirFiche(p,"taches");
+    setTimeout(()=>{ try{ mettreEnEvidenceTache($("#corps"),t.id); }catch(e){} },120);
+  },
   projetSeul:()=>APP.vue==="fiche" && !!S.projetSel,
   /* contexte qui décide de la présentation par défaut du planning */
   contexte:()=>{
@@ -18803,7 +18850,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="14/12/2026 · 18 h 34";
+const CONSOLE_VERSION="14/12/2026 · 18 h 46";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -24403,10 +24450,12 @@ function feuilleAjout(o){
         champDateFR('id="fa-fin"','','')+
       (o.trains?'<label>Instance <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></label><select id="fa-train"></select>'+
         '<label>Commentaire sur l\'instance <span style="font-weight:normal;color:var(--gris)">(ex. « EQDIR uniquement »)</span></label><input type="text" id="fa-train-com" autocomplete="off">':'')+
+      (o.rattacher?objRattacherFormHtml(o.projet):'')+
       '<button class="btn" id="fa-ok">Ajouter</button>'+
       '<button class="btn-2" id="fa-annuler" style="width:100%;margin-top:9px;'+
         'padding:10px">Annuler</button></div>';
     document.body.appendChild(v);
+    v.querySelectorAll("[data-rat-old]").forEach(cb=>cb.onchange=()=>{ const w=cb.closest("label").querySelector(".rat-warn"); if(w) w.hidden=!cb.checked; });
     { const sl=v.querySelector("#fa-axe-sel"), inp=v.querySelector("#fa-axe"); if(sl&&inp) sl.onchange=()=>{ inp.hidden=sl.value!=="__nouveau"; if(!inp.hidden) inp.focus(); }; }
     const fermer=r=>{ v.remove(); resolve(r); };
     v.onclick=e=>{ if(e.target===v) fermer(null); };
@@ -24442,6 +24491,8 @@ function feuilleAjout(o){
       const ax={value:axSel&&axSel.value!=="__nouveau"?axSel.value:(axIn?axIn.value:"")};
       const po=o.porteur&&o.porteur.col&&v.querySelector("#fa-nv-porteur")?valeurOuverte("fa-nv-porteur",o.porteur.t,o.porteur.col):null;
       fermer({lib,debut:d,fin:f,axe:ax?ax.value.trim():"",porteur:(po===0||po==="")?null:po,annee:san?san.value:null,
+        lierM:[...v.querySelectorAll("[data-rat-m]:checked")].map(x=>Number(x.dataset.ratM)),
+        lierT:[...v.querySelectorAll("[data-rat-t]:checked")].map(x=>Number(x.dataset.ratT)),
         train:v.querySelector("#fa-train")?v.querySelector("#fa-train").value:"", trainCom:v.querySelector("#fa-train-com")?v.querySelector("#fa-train-com").value.trim():""});
     };
   });
@@ -28289,6 +28340,8 @@ ganttContainerEl.addEventListener("click", e=>{
         draw(currentRecords, currentMappings)
         return
     }
+    const trT = e.target.closest("tr[data-task-id]")
+    if(trT && INTEGRE && PONT.ouvrirTache){ PONT.ouvrirTache(Number(trT.dataset.taskId)); return }
     const tr = e.target.closest("tr[data-row-id]")
     if(tr){
         if(INTEGRE) PONT.ouvrirFiche(Number(tr.dataset.rowId))   // la fiche s'ouvre dans l'application
