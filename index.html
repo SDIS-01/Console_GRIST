@@ -2402,6 +2402,7 @@ tr.et-implique>td{background:#fffcf5}
 .p2a-insc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:30px}.p2a-x{border:0;background:none;cursor:pointer;color:inherit;font-size:10px;margin-left:4px;padding:0}.p2a-ajout{width:auto!important;font-size:12px;padding:3px 6px}
 .pl-alerte{display:inline-block;margin-top:4px;font-size:11px;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:4px;padding:1px 6px}.pl-alerte-n{color:#8a5300}
 .ip-sel{display:block;width:100%;margin-top:4px;font-size:12.5px;padding:3px 4px}.ip-lib-aff{font-size:13px;padding-top:4px}
+.obj-sugg{font-size:11.5px;color:#5b6372;margin-top:3px}.obj-sugg-ecart{color:#8a5300}.obj-sugg-ecart b{color:#D9822B}.obj-sugg-b{border:1px solid #9FE1CB;background:#E1F5EE;color:#085041;border-radius:4px;font-size:11px;padding:0 6px;margin-left:4px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -6904,6 +6905,27 @@ function objPuce(tableId,r,col){
   return '<span class="obj-puce" title="Rattaché à l\'objectif : '+esc(lire(S.cfg.tblMain,o,S.cfg.colLibelle))+'">🎯 '+esc(objNum(o))+'</span>';
 }
 function tachesDuProjet(p){ const out=[]; [p].concat(actionsDe(p)).forEach(a=>{ try{ tachesDe(a).forEach(t=>{ if(!out.includes(t)) out.push(t); }); }catch(e){} }); return out; }
+/* avancement suggéré d'un objectif : moyenne de ses tâches (saisies dedans + rattachées) ; interrompues exclues sauf si toutes */
+function objSuggestion(o,p){
+  const c=S.cfg; if(!c.colTacheAvancement) return null;
+  let ts=[]; try{ ts=tachesDe(o).slice(); }catch(e){}
+  try{ objRattaches(o,p||projetDeAction(o)).ta.forEach(t=>{ if(!ts.includes(t)) ts.push(t); }); }catch(e){}
+  if(!ts.length) return null;
+  const act=ts.filter(t=>!statutInterrompu(c.tblTache,t,c.colTacheStatut)), base=act.length?act:ts;
+  const v=base.map(t=>pct(t[c.colTacheAvancement])||0);
+  return {val:Math.round(v.reduce((a,b)=>a+b,0)/v.length), nb:base.length};
+}
+function objSuggestionHtml(o,p,saisi){
+  const sg=objSuggestion(o,p); if(!sg) return "";
+  const ecart=saisi!=null && Math.abs(sg.val-saisi)>15;
+  return '<div class="obj-sugg'+(ecart?' obj-sugg-ecart':'')+'">Suggéré : <b>'+sg.val+' %</b> (moyenne de '+sg.nb+' tâche'+(sg.nb>1?'s':'')+')'+
+    (saisi!==sg.val?' <button type="button" class="obj-sugg-b" data-sugg="'+o.id+'" data-sugg-v="'+sg.val+'">Reprendre</button>':'')+'</div>';
+}
+async function objReprendreSuggestion(id,val){
+  const c=S.cfg;
+  try{ await grist.docApi.applyUserActions([["UpdateRecord",c.tblMain,Number(id),{[c.colObjAvct]:pctVersStock(Number(val))}]]); toast("Avancement repris : "+val+" %"); await charger(); rendreListe(); rendreProjet(); if(S.fenetreAction) try{ rendreFenetreAction(); }catch(e){} }
+  catch(e){ toast("Enregistrement impossible : "+e.message,true); }
+}
 function objRattaches(o,p){
   const c=S.cfg;
   const ta=(c.colTacheObj&&infoCol(c.tblTache,c.colTacheObj))?tachesDuProjet(p).filter(t=>refId(t[c.colTacheObj])===o.id):[];
@@ -6959,7 +6981,7 @@ function vueObjectifs(p){
         '<td>'+editeur(t,o,c.colEch)+'</td>'+
         '<td class="obj-inst">'+(sansInstance(o)&&colSansInstance()?'':(inf.inst&&!sansInstance(o)?esc(inf.inst):(sansInstance(o)?'<span class="obj-sansinst">'+LIB_SANS_INST+'</span>':'<span class="obj-warn">⚠ à compléter</span>')))+
           (colSansInstance()?'<label class="obj-sansinst-c"><input type="checkbox" data-sansinst="'+o.id+'"'+(sansInstance(o)?' checked':'')+'> '+LIB_SANS_INST+'</label>':'')+'</td>'+
-        '<td>'+(colAv?champAvct(t,o,colAv,av,interrompu(o)):'<div class="fige" style="'+styleAvct(av,interrompu(o))+'">'+(av==null?"—":av+" %")+'</div>')+'</td>'+
+        '<td>'+(colAv?champAvct(t,o,colAv,av,interrompu(o))+objSuggestionHtml(o,p,av):'<div class="fige" style="'+styleAvct(av,interrompu(o))+'">'+(av==null?"—":av+" %")+'</div>')+'</td>'+
         '<td><button class="btn-sup" data-sup="'+o.id+'" title="Supprimer l\'objectif">✕</button></td></tr>';
       if(ouvert || (!nR && S.objOuverts.has(o.id))) h+='<tr class="obj-det"><td colspan="7">'+
         R.ta.map(x=>'<span class="obj-chip">☑ '+esc(ltSansLien(lire(c.tblTache,x,c.colTacheLibelle))||"(tâche)")+'<button type="button" data-detache-t="'+x.id+'" title="Détacher">✕</button></span>').join("")+
@@ -6980,6 +7002,7 @@ function vueObjectifs(p){
     if(!await confirmerSuppression("Supprimer définitivement cet objectif du document Grist ?")) return;
     await supprimer(t,Number(b.dataset.sup)); await charger(); if(await renumeroterMEO(p.id)) await charger(); rendreListe(); rendreProjet();
   });
+  document.querySelectorAll("#corps [data-sugg]").forEach(b=>b.onclick=()=>objReprendreSuggestion(b.dataset.sugg,b.dataset.suggV));
   document.querySelectorAll("#corps [data-sansinst]").forEach(b=>b.onchange=()=>objLier(t,Number(b.dataset.sansinst),colSansInstance(),b.checked));
   document.querySelectorAll("#corps [data-obj-repli]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const id=Number(b.dataset.objRepli);
     if(S.objOuverts.has(id)) S.objOuverts.delete(id); else S.objOuverts.add(id); vueObjectifs(p); });
@@ -7651,7 +7674,9 @@ function rendreFenetreAction(){
     '<div class="grille">'+
       (axeOK()?ch("Axe",editeurAxe(t,a)):"")+
       (c.colStatut?ch("Statut",editeur(t,a,c.colStatut)):"")+
-      ch("Avancement",champAvct(t,a,c.colAvancement,av,interrompu(a)))+
+      ((estObjectif(a)&&c.colObjAvct&&infoCol(t,c.colObjAvct))
+        ? ch("Avancement (saisi)",champAvct(t,a,c.colObjAvct,pct(a[c.colObjAvct]),interrompu(a))+objSuggestionHtml(a,projetDeAction(a),pct(a[c.colObjAvct])))
+        : ch("Avancement",champAvct(t,a,c.colAvancement,av,interrompu(a))))+
       ch("Porteur",editeur(t,a,c.colPorteur))+
       ch("Début",editeur(t,a,c.colDebut))+
       ch("Échéance",editeur(t,a,c.colEch))+
@@ -7678,6 +7703,7 @@ function rendreFenetreAction(){
   brancherPJ();
   brancherRepli();
   brancherTaches(v,rendreFenetreAction);
+  v.querySelectorAll("[data-sugg]").forEach(b=>b.onclick=()=>objReprendreSuggestion(b.dataset.sugg,b.dataset.suggV));
   v.querySelectorAll("[data-p2a-retire]").forEach(b=>b.onclick=()=>{ const a=S.data.main.find(r=>r.id===S.fenetreAction); if(a) majP2AAction(a,null,b.dataset.p2aRetire); });
   v.querySelectorAll("[data-p2a-ajout]").forEach(sl=>sl.onchange=()=>{ const a=S.data.main.find(r=>r.id===S.fenetreAction); if(a && sl.value) majP2AAction(a,sl.value,null); });
   v.querySelectorAll("[data-train]").forEach(b=>b.onclick=()=>placerSurTrain(b.dataset.train));
@@ -18756,7 +18782,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="14/12/2026 · 18 h 20";
+const CONSOLE_VERSION="14/12/2026 · 18 h 35";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
