@@ -2401,6 +2401,7 @@ tr.et-implique>td{background:#fffcf5}
 .pv-avb{background:#2F5597;color:#fff}
 .p2a-insc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:30px}.p2a-x{border:0;background:none;cursor:pointer;color:inherit;font-size:10px;margin-left:4px;padding:0}.p2a-ajout{width:auto!important;font-size:12px;padding:3px 6px}
 .pl-alerte{display:inline-block;margin-top:4px;font-size:11px;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:4px;padding:1px 6px}.pl-alerte-n{color:#8a5300}
+.ip-sel{display:block;width:100%;margin-top:4px;font-size:12.5px;padding:3px 4px}.ip-lib-aff{font-size:13px;padding-top:4px}
 </style>
 </head>
 <body>
@@ -7960,11 +7961,20 @@ function ligneAProgrammer(j,avecType,avecRap,avecAction,avecPJ,avecCom){
 }
 /* même ligne, ouverte pour la programmer : date, libellé, type, rapporteur */
 function ligneProgrammation(j,avecType,avecRap,avecAction,avecPJ,avecCom){
-  const c=S.cfg;
+  const c=S.cfg, cal=calOK();
+  /* avec le calendrier : on choisit l'instance puis la séance ; la date et l'instance s'écrivent seules */
+  const celDate=cal
+    ? '<span class="ins-per">'+esc(j.periode?j.periode.libelle:"")+'</span>'+
+      '<select id="ip-cal-type" class="ip-sel"><option value="">Instance…</option>'+calTypes().map(t=>'<option>'+esc(t)+'</option>').join("")+'</select>'+
+      '<select id="ip-cal-seance" class="ip-sel" disabled><option value="">Séance…</option></select>'+
+      '<span id="ip-date-wrap" hidden>'+champDateFR('id="ip-date" aria-label="Date de l\'instance"','','')+'</span>'
+    : '<span class="ins-per">'+esc(j.periode?j.periode.libelle:"")+'</span>'+champDateFR('id="ip-date" aria-label="Date de l\'instance"','','');
+  const celLib=cal
+    ? '<div id="ip-lib-aff" class="ip-lib-aff"><span class="cel-vide">choisir l\'instance et la séance</span></div>'
+    : champVierge(c.tblInstance,c.colInsLibelle,"ip-lib");
   return '<tr class="ins-edition" id="ins-'+j.id+'" data-act="'+esc(j.action||"")+'">'+
-    '<td class="col-date"><span class="ins-per">'+esc(j.periode?j.periode.libelle:"")+'</span>'+
-      champDateFR('id="ip-date" aria-label="Date de l\'instance"','','')+'</td>'+
-    '<td>'+champVierge(c.tblInstance,c.colInsLibelle,"ip-lib")+'</td>'+
+    '<td class="col-date">'+celDate+'</td>'+
+    '<td>'+celLib+'</td>'+
     (avecType?'<td>'+champVierge(c.tblInstance,c.colInsType,"ip-type")+'</td>':'')+
     (avecRap?'<td>'+champVierge(c.tblInstance,c.colInsRapporteur,"ip-rap")+'</td>':'')+
     (avecAction?'<td>'+(j.action?'<span class="pastille p-action">'+esc(j.action)+'</span>':'')+'</td>':'')+
@@ -7975,10 +7985,11 @@ function ligneProgrammation(j,avecType,avecRap,avecAction,avecPJ,avecCom){
 }
 function brancherProgrammation(p){
   const c=S.cfg;
-  document.querySelectorAll("[data-insprog]").forEach(b=>b.onclick=()=>{
-    S.insProg=Number(b.dataset.insprog); vueInstances(p);
-    const d=$("#ip-date"); if(d) d.focus();
-  });
+  const ouvrirProg=id=>{ S.insProg=Number(id); vueInstances(p); const f=$("#ip-cal-type")||$("#ip-date"); if(f) f.focus(); };
+  document.querySelectorAll("[data-insprog]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); ouvrirProg(b.dataset.insprog); });
+  /* un clic sur la ligne à programmer ouvre aussi la saisie */
+  document.querySelectorAll("tr.ins-prog").forEach(tr=>{ const b=tr.querySelector("[data-insprog]"); if(!b) return;
+    tr.style.cursor="pointer"; tr.onclick=e=>{ if(e.target.closest("button,a,input,select,textarea,label,.pj-bloc")) return; ouvrirProg(b.dataset.insprog); }; });
   const ok=$("#ip-ok");
   if(!ok) return;
   const j=instancesDe(p).find(x=>x.id===S.insProg);
@@ -7988,12 +7999,46 @@ function brancherProgrammation(p){
     if(el && v!=null && v!=="") el.value=String(v);
   });
   $("#ip-ko").onclick=()=>{ S.insProg=null; vueInstances(p); };
+  const st=$("#ip-cal-type"), ss=$("#ip-cal-seance");
+  if(st && ss){
+    const aff=$("#ip-lib-aff"), wrap=$("#ip-date-wrap"), dt=$("#ip-date"), per=j&&j.periode;
+    const majAff=()=>{ const x=ss.value&&ss.value!=="autre"?calSeances().find(y=>y.id===Number(ss.value)):null;
+      aff.innerHTML=st.value?'<b>'+esc(st.value)+'</b>'+(x?' du '+esc(dateVersFR(x.date)):(ss.value==="autre"?' — date à saisir':'')):'<span class="cel-vide">choisir l\'instance et la séance</span>'; };
+    st.onchange=()=>{
+      const t=st.value, auj=aujourdHuiUTC();
+      /* séances de la période prévue d'abord, puis les autres à venir */
+      const l=t?calSeances().filter(x=>x.instance===t).sort((a,b)=>a.date-b.date):[];
+      const dans=x=>per&&per.debut&&per.fin&&x.date>=per.debut&&x.date<=per.fin;
+      const pref=l.filter(dans), autres=l.filter(x=>!dans(x)&&x.date>=auj);
+      ss.disabled=!t;
+      ss.innerHTML='<option value="">Séance…</option>'+
+        (pref.length?'<optgroup label="Dans la période prévue">'+pref.map(x=>'<option value="'+x.id+'">'+esc(dateVersFR(x.date))+'</option>').join("")+'</optgroup>':'')+
+        (autres.length?'<optgroup label="Autres séances à venir">'+autres.map(x=>'<option value="'+x.id+'">'+esc(dateVersFR(x.date))+'</option>').join("")+'</optgroup>':'')+
+        '<option value="autre">Autre date…</option>';
+      if(pref.length===1) ss.value=String(pref[0].id);
+      if(wrap) wrap.hidden=ss.value!=="autre"; majAff();
+    };
+    ss.onchange=()=>{ if(wrap) wrap.hidden=ss.value!=="autre";
+      const x=ss.value&&ss.value!=="autre"?calSeances().find(y=>y.id===Number(ss.value)):null; if(x&&dt) dt.value=dateVersFR(x.date); majAff(); };
+  }
   ok.onclick=async()=>{
-    const d=frVersDate($("#ip-date").value);
+    let d, lib, seance=null;
+    if(st && ss){
+      if(!st.value){ toast("Choisissez l'instance.",true); return; }
+      if(!ss.value){ toast("Choisissez la séance (ou « Autre date… »).",true); return; }
+      if(ss.value==="autre"){
+        d=frVersDate($("#ip-date").value);
+        if(calLibelleRef()){ toast("Le libellé est lié au calendrier : choisissez une séance, ou ajoutez la date dans Calendrier_Instance.",true); return; }
+      }else{ const x=calSeances().find(y=>y.id===Number(ss.value)); d=x?x.date:null; seance=x?x.id:null; }
+      lib=calLibelleRef()?seance:st.value;
+    }else{
+      d=frVersDate($("#ip-date").value);
+      lib=valeurChamp("ip-lib",c.tblInstance,c.colInsLibelle);
+    }
     if(d===undefined || d===null){ toast("Date invalide : saisissez-la au format jj/mm/aaaa.",true); return; }
-    const lib=valeurChamp("ip-lib",c.tblInstance,c.colInsLibelle);
-    if(!lib){ toast("Indiquez le libellé de l'instance.",true); return; }
+    if(!lib){ toast("Indiquez l'instance.",true); return; }
     const champs={[c.colInsDate]:d,[c.colInsLibelle]:lib};
+    if(seance && c.colInsSeance && c.colInsSeance!==c.colInsLibelle && infoCol(c.tblInstance,c.colInsSeance)) champs[c.colInsSeance]=seance;
     if(c.colInsType && $("#ip-type")){
       const v=valeurChamp("ip-type",c.tblInstance,c.colInsType); if(v!==null && v!=="") champs[c.colInsType]=v; }
     if(c.colInsRapporteur && $("#ip-rap")){
@@ -18711,7 +18756,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="10/12/2026 · 17 h 40";
+const CONSOLE_VERSION="14/12/2026 · 18 h 20";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
