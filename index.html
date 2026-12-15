@@ -2414,6 +2414,7 @@ tr.et-implique>td{background:#fffcf5}
 .obj-tbtn{border:1px solid #c9ced8;background:#fff;border-radius:10px;font-size:11px;padding:0 6px;margin-left:6px;cursor:pointer;color:#5b6372;white-space:nowrap}.obj-tbtn.on{border-color:#9FE1CB;background:#E1F5EE;color:#085041;font-weight:bold}.obj-tbtn:hover{border-color:#2A9D8F}.obj-mchip{display:inline-flex;align-items:center;gap:2px}
 .alerte-depasse{display:block;margin-top:3px;font-size:11px;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:4px;padding:1px 6px;width:fit-content;white-space:normal}
 .pl-ipass{color:#2C2C2A!important}.pl-iven{color:#0C447C!important}
+.anx-th-lie{min-width:220px}.anx-td-lie{min-width:220px}.anx-lie{display:flex;align-items:flex-start;gap:6px;width:100%;text-align:left;border:1px solid #d5d9e1;background:#fff;border-radius:6px;padding:3px 6px;margin:0 0 4px;font-size:11.5px;cursor:pointer;line-height:1.3}.anx-lie:hover{border-color:#2A6F97;background:#f5f9fd}.anx-lie b{color:#1f2a44}.anx-lie-av{margin-left:auto;flex:none;font-weight:bold;border-radius:4px;padding:0 5px;font-size:11px}.anx-lie-vide{color:#9aa1ad}
 </style>
 </head>
 <body>
@@ -18921,7 +18922,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="15/12/2026 · 12 h 06";
+const CONSOLE_VERSION="15/12/2026 · 12 h 20";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -19479,8 +19480,37 @@ function anxCellule(T,f,i,ctx){
   if(f.role==="id") return '<b class="anx-id">'+esc(t)+'</b>';
   return esc(t);
 }
+/* projets et actions de la console liés à chaque ligne MEC / PAPRIPACT (colonnes MEC_2023 / PAPRIPACT de la table principale) */
+function anxLiesMap(T,fam){
+  const c=S.cfg, col=fam==="mec"?c.colSup:c.colSup2, m=new Map();
+  if(!col || !T || !T.data || !T.data.id || !infoCol(c.tblMain,col)) return m;
+  const ref=/^Ref(List)?:/.test(infoCol(c.tblMain,col).type);
+  const cleCol=(fam==="mec"?["ID_MEC_2023","MEC_2023"]:["Action_PAPRIPACT","ID_PAPRIPACT","Action"]).find(k=>k in T.data);
+  const parCle=new Map(); if(!ref && cleCol) T.data.id.forEach((id,i)=>parCle.set(String(rvTexteCellule(T.data[cleCol][i])).trim().toLowerCase(),id));
+  (S.data.main||[]).forEach(r=>{
+    let ids=[];
+    if(ref) ids=refIdsDe(r[col]);
+    else ids=String(lire(c.tblMain,r,col)||"").split(/[,;\n]+/).map(x=>parCle.get(x.trim().toLowerCase())).filter(Boolean);
+    ids.forEach(id=>{ if(!m.has(id)) m.set(id,[]); m.get(id).push(r); });
+  });
+  return m;
+}
+function anxLiesHtml(lies){
+  const c=S.cfg;
+  if(!lies || !lies.length) return '<span class="anx-lie-vide">—</span>';
+  return lies.map(r=>{
+    const proj=estProjet(r), p=proj?r:projetDeAction(r);
+    const d=proj?null:decouperLibelleAction(lire(c.tblMain,r,c.colLibelle));
+    const code=proj?(rvCode(r)||""):((rvCode(p)||"")+(d&&d.num?" · "+d.num:""));
+    const lib=proj?rvIntitule(r):(d&&d.texte||lire(c.tblMain,r,c.colLibelle));
+    const av=pct(r[c.colAvancement]);
+    return '<button type="button" class="anx-lie" data-anx-lie="'+r.id+'" title="Ouvrir">'+(code?'<b>'+esc(code)+'</b> ':'')+esc(String(lib).replace(/^\d{4}_+/,""))+
+      '<span class="anx-lie-av" style="'+styleAvct(av,interrompu(r))+'">'+(av==null?"—":av+" %")+'</span></button>';
+  }).join("");
+}
 function anxTableHtml(T,sec,idx,fam){
   const fs=anxChamps(T,sec);
+  const lies=fam?anxLiesMap(T,fam):null, avecLies=!!(lies && lies.size);
   const ctx={statut:fs.find(f=>f.role==="statut")};
   const F=fam ? anxFiltresCol(fam) : null;
   if(!idx.length) return '<div class="mt-vide anx-vide">Aucune ligne'+(F&&Object.keys(F.val).length?" ne correspond aux filtres du tableau":"")+'.</div>';
@@ -19492,13 +19522,14 @@ function anxTableHtml(T,sec,idx,fam){
     }
     return h+'</th>';
   };
-  return '<div class="anx-defil"><table class="app-table anx-table"><thead><tr>'+fs.map(th).join("")+
+  return '<div class="anx-defil"><table class="app-table anx-table"><thead><tr>'+fs.map(th).join("")+(avecLies?'<th class="anx-th-lie">Projet / action lié</th>':'')+
     '</tr></thead><tbody>'+idx.map(i=>'<tr>'+fs.map(f=>{
       const ed=fam && anxEditable(T,f);
       const c=anxCellule(T,f,i,ctx);
       return '<td class="anx-td-'+(f.role||"txt")+(ed?' anx-ed':'')+'"'+
         (ed?' data-anx-ed="'+f.role+'" data-anx-col="'+esc(f.colId)+'" data-anx-i="'+i+'" title="'+({avct:"Modifier l\'avancement",pj:"Ajouter une pièce jointe"}[f.role]||"Ajouter un commentaire")+'"':'')+'>'+
-        (ed&&!c?'<span class="anx-ed-vide">'+({avct:"＋ Avancement",pj:"＋ Pièce jointe"}[f.role]||"＋ Commenter")+'</span>':c)+'</td>'; }).join("")+'</tr>').join("")+'</tbody></table></div>';
+        (ed&&!c?'<span class="anx-ed-vide">'+({avct:"＋ Avancement",pj:"＋ Pièce jointe"}[f.role]||"＋ Commenter")+'</span>':c)+'</td>'; }).join("")+
+      (avecLies?'<td class="anx-td-lie">'+anxLiesHtml(lies.get(T.data.id[i]))+'</td>':'')+'</tr>').join("")+'</tbody></table></div>';
 }
 /* ---------- filtres et tri par colonne (comme dans Excel) ---------- */
 /* filtre par défaut : les lignes à 100 % d'avancement sont masquées (pastille retirable) */
@@ -19838,6 +19869,9 @@ async function rendreAnnexes(){
            : '<div class="app-vide">'+esc(T.erreur||("Table « "+anxNomTable(f)+" » introuvable."))+'</div>');
     const redessiner=()=>rendreAnnexes();
     if(cur) anxBrancherEdition(z,cur.T,cur.fs,redessiner);
+    z.querySelectorAll("[data-anx-lie]").forEach(b=>b.onclick=e=>{ e.stopPropagation();
+      const r=S.data.main.find(x=>x.id===Number(b.dataset.anxLie)); if(!r) return;
+      if(estProjet(r)) ouvrirFiche(r); else try{ ouvrirFenetreAction(r.id); }catch(er){ ouvrirFicheDepuisLigne(r.id); } });
     z.querySelectorAll("[data-anx]").forEach(b=>b.onclick=()=>{ ANX.onglet=b.dataset.anx; rendreAnnexes(); });
     z.querySelectorAll("[data-fcol]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); anxPopupFiltre(b,cur.T,cur.fs,cur.base,f,redessiner); });
     z.querySelectorAll("[data-fx]").forEach(b=>b.onclick=()=>{ delete F.val[b.dataset.fx]; redessiner(); });
@@ -23431,6 +23465,12 @@ function plInstances(l,o){
     return t.length?'<small class="pl-aprog">'+esc(t.join(" ; "))+'</small>':'';
   }catch(e){ return ''; }
 }
+/* ordre des cartes dans une cellule : AV, puis objectifs, puis MEO, chacun dans l'ordre de son numéro */
+function plOrdreCartes(a,b){
+  const rang=x=>!x.l.estAction?0:(x.o.obj?1:2);
+  const num=x=>{ if(!x.l.estAction) return ""; const d=decouperLibelleAction(lire(S.cfg.tblMain,x.l.x,S.cfg.colLibelle)); return x.o.obj?objNum(x.l.x):(d.num||""); };
+  return rang(a)-rang(b) || String(num(a)).localeCompare(String(num(b)),"fr",{numeric:true}) || (a.o.ech||0)-(b.o.ech||0);
+}
 /* instances du projet ou d'une de ses MEO, rangées par trimestre de l'année (les objectifs gardent les leurs sur leur carte) */
 function plInstancesProjet(p,A){
   const c=S.cfg, out=[[],[],[],[]], auj=aujourdHuiUTC();
@@ -23527,7 +23567,7 @@ function planningP2ATableau(groupes,cles,an,sousGrp){
       h+='<tbody class="pl-u">'+entete+'<tr><td class="pl-proj" data-p="'+u.p.id+'">'+(rvCode(u.p)?'<b>'+esc(rvCode(u.p))+'</b> ':'')+esc(rvIntitule(u.p))+
         '<small>'+esc(lire(c.tblMain,u.p,c.colPorteur)||"")+'</small>'+rvLiensAnnexes(u.p)+
         (u.alerte?'<span class="pl-alerte">⚠ Objectif ou MEO à renseigner au P2A '+A+'</span>':'')+plRattachements(u)+'</td>'+
-        u.cases.map((cs,q)=>'<td class="'+(q===qAuj?'pt-auj':'')+'">'+(insP[q]||'')+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(x=>carte(x.l,x.o)).join("")+'</td>').join("")+'</tr></tbody>'; entete='';
+        u.cases.map((cs,q)=>'<td class="'+(q===qAuj?'pt-auj':'')+'">'+(insP[q]||'')+cs.sort(plOrdreCartes).map(x=>carte(x.l,x.o)).join("")+'</td>').join("")+'</tr></tbody>'; entete='';
     });
   });
   h+='</table>';
