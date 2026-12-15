@@ -18850,7 +18850,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="14/12/2026 · 18 h 46";
+const CONSOLE_VERSION="15/12/2026 · 09 h 25";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23396,16 +23396,17 @@ function planningP2ATableau(groupes,cles,an,sousGrp){
     if(!parP.size) return;
     const tout=[...parP.values()].flatMap(x=>x.cases.flat()), nA=tout.filter(x=>!x.l.estAction).length, nO=tout.filter(x=>x.o.obj).length, nM=tout.length-nA-nO;
     const nAl=[...parP.values()].filter(x=>x.alerte).length;
-    h+='<tbody class="pl-u"><tr class="pl-grp"><td colspan="5">'+esc(k)+'<span>'+[nA?nA+' AV':'',nM?nM+' MEO':'',nO?nO+' objectif'+(nO>1?'s':''):'',nAl?'<b class="pl-alerte-n">⚠ '+nAl+' à renseigner</b>':''].filter(Boolean).join(' · ')+'</span></td></tr></tbody>';
+    /* le bandeau du groupement est posé dans le même bloc que le premier projet : jamais seul en bas de page */
+    let entete='<tr class="pl-grp"><td colspan="5">'+esc(k)+'<span>'+[nA?nA+' AV':'',nM?nM+' MEO':'',nO?nO+' objectif'+(nO>1?'s':''):'',nAl?'<b class="pl-alerte-n">⚠ '+nAl+' à renseigner</b>':''].filter(Boolean).join(' · ')+'</span></td></tr>';
     /* par sponsor : projets triés par groupement, avec un sous-bandeau à chaque groupement */
     const grpDe=p=>lire(c.tblMain,p,c.colGroupement)||"Sans groupement";
     let grpCourant=null;
     [...parP.values()].sort((a,b)=>(sousGrp?grpDe(a.p).localeCompare(grpDe(b.p),"fr",{sensitivity:"base"}):0)||String(rvCode(a.p)||"zz").localeCompare(String(rvCode(b.p)||"zz"),"fr",{numeric:true})).forEach(u=>{
-      if(sousGrp && grpDe(u.p)!==grpCourant){ grpCourant=grpDe(u.p); h+='<tbody class="pl-u pl-sg"><tr class="pl-sgrp"><td colspan="5">'+esc(grpCourant)+'</td></tr></tbody>'; }
-      h+='<tbody class="pl-u"><tr><td class="pl-proj" data-p="'+u.p.id+'">'+(rvCode(u.p)?'<b>'+esc(rvCode(u.p))+'</b> ':'')+esc(rvIntitule(u.p))+
+      if(sousGrp && grpDe(u.p)!==grpCourant){ grpCourant=grpDe(u.p); entete+='<tr class="pl-sgrp"><td colspan="5">'+esc(grpCourant)+'</td></tr>'; }
+      h+='<tbody class="pl-u">'+entete+'<tr><td class="pl-proj" data-p="'+u.p.id+'">'+(rvCode(u.p)?'<b>'+esc(rvCode(u.p))+'</b> ':'')+esc(rvIntitule(u.p))+
         '<small>'+esc(lire(c.tblMain,u.p,c.colPorteur)||"")+'</small>'+rvLiensAnnexes(u.p)+
         (u.alerte?'<span class="pl-alerte">⚠ Objectif ou MEO à renseigner au P2A '+A+'</span>':'')+'</td>'+
-        u.cases.map((cs,q)=>'<td class="'+(q===qAuj?'pt-auj':'')+'">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(x=>carte(x.l,x.o)).join("")+'</td>').join("")+'</tr></tbody>';
+        u.cases.map((cs,q)=>'<td class="'+(q===qAuj?'pt-auj':'')+'">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(x=>carte(x.l,x.o)).join("")+'</td>').join("")+'</tr></tbody>'; entete='';
     });
   });
   h+='</table>';
