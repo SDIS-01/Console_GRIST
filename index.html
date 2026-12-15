@@ -18922,7 +18922,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="15/12/2026 · 12 h 32";
+const CONSOLE_VERSION="15/12/2026 · 12 h 36";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23454,7 +23454,7 @@ function plInstances(l,o){
       let I=[]; try{ I=instancesDe(l.p).filter(j=>c.colInsAction && refs(j.ligne[c.colInsAction]).includes(l.x.id)); }catch(e){}
       if(!I.length) return sansInstance(l.x)?'<small class="pl-sans">'+LIB_SANS_INST+'</small>':'';
       return I.map(j=>{
-        const d=Number(j.date)||null, com=c.colInsCommentaire?txt(j.ligne[c.colInsCommentaire]).trim():"";
+        const d=Number(j.date)||null, com=c.colInsCommentaire?comSansEntete(txt(j.ligne[c.colInsCommentaire])):"";
         const nom=String(lire(c.tblInstance,j.ligne,c.colInsLibelle)||j.libelleSaisi||"").trim()
           .replace(/\s+du\s+\d{1,2}\/\d{1,2}\/\d{4}.*$/i,"").replace(/^(INFO|AVIS|D[ÉE]CISION|VALIDATION)\s*-\s*/i,"").trim();
         if(!d) return '<small class="pl-aprog">Instance à programmer : '+esc((j.periode?j.periode.libelle:"")+(com?" · "+com:""))+'</small>';
@@ -23464,6 +23464,11 @@ function plInstances(l,o){
     const t=String(o.inst||"").split(/\s*;\s*/).filter(x=>/programmer/i.test(x));
     return t.length?'<small class="pl-aprog">'+esc(t.join(" ; "))+'</small>':'';
   }catch(e){ return ''; }
+}
+/* commentaire d'instance sans l'en-tête « 14/12/2026 — Prénom NOM : » (dernière saisie seulement) */
+function comSansEntete(v){
+  const l=String(v||"").split(/\n+/).map(x=>x.trim()).filter(Boolean); if(!l.length) return "";
+  return l[l.length-1].replace(/^\d{1,2}\/\d{1,2}\/\d{4}\s*(?:[—–-]\s*[^:]{0,60})?:\s*/,"").trim();
 }
 /* ordre des cartes dans une cellule : AV, puis objectifs, puis MEO, chacun dans l'ordre de son numéro */
 function plOrdreCartes(a,b){
@@ -23494,7 +23499,7 @@ function plInstancesProjet(p,A){
     const cls=!d?"pl-i-apr":(d<auj?"pl-i-pass":"pl-i-ven");
     /* nom utile seulement s'il dit autre chose que « Instance (à programmer) » ; commentaire saisi ajouté */
     const nomUtile=nom && !/^instance\b/i.test(nom) && !/programmer/i.test(nom);
-    const com=c.colInsCommentaire?txt(j.ligne[c.colInsCommentaire]).trim():"";
+    const com=c.colInsCommentaire?comSansEntete(txt(j.ligne[c.colInsCommentaire])):"";
     const txtI=(!d?'<b>À programmer</b> '+esc(j.periode?j.periode.libelle:"")+(nomUtile?' · '+esc(nom):'')
                   :'<b>'+esc(nomUtile?nom:"Instance")+'</b> '+esc(dateVersFR(d).slice(0,5)))+(com?' · '+esc(com):'');
     out[dt.getUTCMonth()/3|0].push({t,h:'<div class="pl-ins '+cls+'">'+txtI+' · '+esc(cible)+'</div>'});
