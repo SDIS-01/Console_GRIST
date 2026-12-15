@@ -18866,7 +18866,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="15/12/2026 · 11 h 25";
+const CONSOLE_VERSION="15/12/2026 · 11 h 26";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23380,7 +23380,8 @@ function plInstancesProjet(p,A){
     if(r.length){
       const a=actionsDe(p).find(x=>r.includes(x.id));
       if(!a || estObjectif(a)) return;
-      cible=decouperLibelleAction(lire(c.tblMain,a,c.colLibelle)).num||"MEO";
+      const d=decouperLibelleAction(lire(c.tblMain,a,c.colLibelle));
+      cible=(d.num||"MEO")+" "+String(d.texte||lire(c.tblMain,a,c.colLibelle)).replace(/^\d{4}_+/,"");
     }
     const d=Number(j.ligne[c.colInsDate])||null, t=d||(j.periode&&(j.periode.debut||j.periode.fin))||null;
     if(!t) return; const dt=new Date(t*1000); if(dt.getUTCFullYear()!==A) return;
