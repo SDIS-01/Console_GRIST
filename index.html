@@ -18920,7 +18920,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="15/12/2026 · 11 h 49";
+const CONSOLE_VERSION="15/12/2026 · 11 h 58";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23432,10 +23432,11 @@ function plInstancesProjet(p,A){
     const r=c.colInsAction?refs(j.ligne[c.colInsAction]):[];
     let cible="projet";
     if(r.length){
+      /* l'action visée peut être le projet lui-même (« Projet (aucune action) ») : l'instance est alors celle du projet */
       const a=actionsDe(p).find(x=>r.includes(x.id));
-      if(!a || estObjectif(a)) return;
-      const d=decouperLibelleAction(lire(c.tblMain,a,c.colLibelle));
-      cible=(d.num||"MEO")+" "+String(d.texte||lire(c.tblMain,a,c.colLibelle)).replace(/^\d{4}_+/,"");
+      if(a && estObjectif(a)) return;
+      if(a){ const d=decouperLibelleAction(lire(c.tblMain,a,c.colLibelle));
+        cible=(d.num||"MEO")+" "+String(d.texte||lire(c.tblMain,a,c.colLibelle)).replace(/^\d{4}_+/,""); }
     }
     /* date : colonne Date, sinon celle lue dans le libellé (« EQDIR du 03/05/2027 ») */
     const d=Number(j.date)||Number(j.ligne[c.colInsDate])||null, t=d||(j.periode&&(j.periode.debut||j.periode.fin))||null;
