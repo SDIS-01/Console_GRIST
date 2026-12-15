@@ -2409,6 +2409,7 @@ tr.et-implique>td{background:#fffcf5}
 .rat-l{display:flex!important;align-items:flex-start;gap:6px;font-size:12.5px;font-weight:normal!important;margin:2px 0!important;cursor:pointer}
 .rat-l input{width:auto!important;height:auto!important;margin:2px 0 0!important;flex:none}.rat-l small{color:#7a7f8a;margin-left:4px}
 .rat-gris span{color:#9aa1ad}.rat-deja{color:#2A6F97!important}.rat-warn{display:block;color:#8a5300!important;font-weight:bold;margin-left:0!important}
+.rt-bloc{margin-top:7px;border-top:1px dashed #c9ced8;padding-top:4px}.rt-ti{font-size:10.5px;color:#7a7f8a;margin:4px 0 2px}.rt-ro{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:3px 0;font-size:11px;line-height:1.35;color:#5b6372}.rt-b{display:inline-block;font-size:10.5px;border:1px solid;border-radius:10px;padding:0 6px;background:transparent;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rt-b i{font-style:normal;font-weight:bold;margin-right:3px}.rt-m{color:#3C3489;border-color:#7F77DD}.rt-t{color:#72243E;border-color:#D4537E}
 </style>
 </head>
 <body>
@@ -2845,7 +2846,7 @@ const CHAMPS_REGLAGES = [
     ["colSup2","Lien PAPRIPACT (champ complémentaire de l'identité)"],
     ["colObjAvct","Avancement saisi d'un objectif annuel"],
     ["colSansInst","Objectif sans passage en instance (bascule ; détectée seule si vide)"],
-    ["colObjLien","Objectif auquel une action MEO est rattachée (référence)"],
+    ["colObjLien","Objectif(s) auxquels une action MEO est rattachée (référence simple ou multiple)"],
     ["colJournalTexte","Journal de bord (colonne texte)"]
   ]},
   {bloc:"Table des tâches", tableKey:"tblTache", champs:[
@@ -6904,13 +6905,23 @@ function vueActions(p){
 }
 
 /* --- Onglet Objectifs : objectifs annuels, avancement saisi, rattachements pour information --- */
+/* liens MEO → objectifs : colonne Référence simple ou multiple */
+function refIdsDe(v){ return (estListe(v)?v.slice(1):[v]).map(x=>refId(x)).filter(Boolean); }
+function lienMultiple(tableId,col){ const i=infoCol(tableId,col); return !!(i && /^RefList:/.test(i.type)); }
+function meoObjIds(a){ return refIdsDe(a[S.cfg.colObjLien]); }
+/* nouvelle valeur du lien d'une MEO : ajout ou retrait d'un objectif */
+function valeurLienMeo(a,ajout,retrait){
+  const c=S.cfg;
+  if(!lienMultiple(c.tblMain,c.colObjLien)) return ajout||0;
+  let ids=meoObjIds(a).filter(x=>x!==retrait); if(ajout && !ids.includes(ajout)) ids.push(ajout);
+  return ids.length?["L"].concat(ids):null;
+}
 function refId(v){ return Array.isArray(v)?Number(v[1])||0 : (v&&typeof v==="object"&&v.id)?v.id : Number(v)||0; }
 function objNum(o){ const c=S.cfg; const d=decouperLibelleAction(lire(c.tblMain,o,c.colActKey)||""); return d.num||decouperLibelleAction(lire(c.tblMain,o,c.colLibelle)).num||"OBJ"; }
 function objPuce(tableId,r,col){
   if(!col || !r || !infoCol(tableId,col)) return "";
-  const id=refId(r[col]); if(!id) return "";
-  const o=(S.data.main||[]).find(x=>x.id===id); if(!o) return "";
-  return '<span class="obj-puce" title="Rattaché à l\'objectif : '+esc(lire(S.cfg.tblMain,o,S.cfg.colLibelle))+'">🎯 '+esc(objNum(o))+'</span>';
+  return refIdsDe(r[col]).map(id=>{ const o=(S.data.main||[]).find(x=>x.id===id); if(!o) return "";
+    return '<span class="obj-puce" title="Rattaché à l\'objectif : '+esc(lire(S.cfg.tblMain,o,S.cfg.colLibelle))+'">🎯 '+esc(objNum(o))+'</span>'; }).join("");
 }
 function tachesDuProjet(p){ const out=[]; [p].concat(actionsDe(p)).forEach(a=>{ try{ tachesDe(a).forEach(t=>{ if(!out.includes(t)) out.push(t); }); }catch(e){} }); return out; }
 /* avancement suggéré d'un objectif : moyenne de ses tâches (saisies dedans + rattachées) ; interrompues exclues sauf si toutes */
@@ -6950,7 +6961,10 @@ function objRattacherFormHtml(p){
   let h='<details class="rat-bloc"><summary>Rattacher à l\'objectif <span style="font-weight:normal;color:var(--gris)">(facultatif)</span></summary>';
   if(lienM && meos.length){
     h+='<div class="rat-t">Actions MEO</div>'+meos.slice().sort((a,b)=>fini(a)-fini(b)).map(a=>{ const d=decouperLibelleAction(lire(t,a,c.colLibelle));
-      return item("data-rat-m",a.id,(d.num?d.num+" · ":"")+(d.texte||lire(t,a,c.colLibelle)),"",objDe(a[c.colObjLien]),fini(a)); }).join("");
+      const deja=meoObjIds(a).map(id=>{ const o=(S.data.main||[]).find(x=>x.id===id); return o?objNum(o):""; }).filter(Boolean).join(", ");
+      return lienMultiple(t,c.colObjLien)
+        ? '<label class="rat-l'+(fini(a)?' rat-gris':'')+'"><input type="checkbox" data-rat-m="'+a.id+'"> <span>'+esc((d.num?d.num+" · ":"")+(d.texte||lire(t,a,c.colLibelle)))+(deja?' <small class="rat-deja">aussi rattachée à '+esc(deja)+'</small>':'')+'</span></label>'
+        : item("data-rat-m",a.id,(d.num?d.num+" · ":"")+(d.texte||lire(t,a,c.colLibelle)),"",deja,fini(a)); }).join("");
   }
   if(lienT){
     const groupes=[[p,"Tâches du projet"]].concat(meos.map(a=>[a,decouperLibelleAction(lire(t,a,c.colLibelle)).num||lire(t,a,c.colLibelle)]));
@@ -6964,7 +6978,7 @@ function objRattacherFormHtml(p){
 function objRattaches(o,p){
   const c=S.cfg;
   const ta=(c.colTacheObj&&infoCol(c.tblTache,c.colTacheObj))?tachesDuProjet(p).filter(t=>refId(t[c.colTacheObj])===o.id):[];
-  const me=(c.colObjLien&&infoCol(c.tblMain,c.colObjLien))?actionsDe(p).filter(a=>!estObjectif(a)&&refId(a[c.colObjLien])===o.id):[];
+  const me=(c.colObjLien&&infoCol(c.tblMain,c.colObjLien))?actionsDe(p).filter(a=>!estObjectif(a)&&meoObjIds(a).includes(o.id)):[];
   return {ta,me};
 }
 async function objLier(tableId,rowId,col,val){
@@ -7042,7 +7056,8 @@ function vueObjectifs(p){
   document.querySelectorAll("#corps [data-obj-repli]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); const id=Number(b.dataset.objRepli);
     if(S.objOuverts.has(id)) S.objOuverts.delete(id); else S.objOuverts.add(id); vueObjectifs(p); });
   document.querySelectorAll("#corps [data-detache-t]").forEach(b=>b.onclick=()=>objLier(c.tblTache,Number(b.dataset.detacheT),c.colTacheObj,0));
-  document.querySelectorAll("#corps [data-detache-m]").forEach(b=>b.onclick=()=>objLier(t,Number(b.dataset.detacheM),c.colObjLien,0));
+  document.querySelectorAll("#corps [data-detache-m]").forEach(b=>b.onclick=()=>{ const row=b.closest("tr"), o2=Number((row&&row.dataset.obj)||(row&&row.previousElementSibling&&row.previousElementSibling.dataset.obj)||0);
+    const m=S.data.main.find(x=>x.id===Number(b.dataset.detacheM)); if(m) objLier(t,m.id,c.colObjLien,valeurLienMeo(m,null,o2)); });
   document.querySelectorAll("#corps [data-lier-t]").forEach(b=>b.onclick=()=>{
     const oid=Number(b.dataset.lierT);
     const items=tachesDuProjet(p).filter(x=>refId(x[c.colTacheObj])!==oid).map(x=>{
@@ -7052,8 +7067,8 @@ function vueObjectifs(p){
   });
   document.querySelectorAll("#corps [data-lier-m]").forEach(b=>b.onclick=()=>{
     const oid=Number(b.dataset.lierM);
-    const items=actionsDe(p).filter(a=>!estObjectif(a)&&refId(a[c.colObjLien])!==oid).map(a=>{ const d=decouperLibelleAction(lire(t,a,c.colLibelle)); return {id:a.id, lib:(d.num?d.num+" · ":"")+(d.texte||lire(t,a,c.colLibelle))}; });
-    objChoisir("Rattacher une action MEO à l'objectif",items,x=>objLier(t,x.id,c.colObjLien,oid));
+    const items=actionsDe(p).filter(a=>!estObjectif(a)&&!meoObjIds(a).includes(oid)).map(a=>{ const d=decouperLibelleAction(lire(t,a,c.colLibelle)); return {id:a.id, lib:(d.num?d.num+" · ":"")+(d.texte||lire(t,a,c.colLibelle))}; });
+    objChoisir("Rattacher une action MEO à l'objectif",items,x=>{ const m=S.data.main.find(y=>y.id===x.id); objLier(t,x.id,c.colObjLien,valeurLienMeo(m,oid,null)); });
   });
 }
 
@@ -7100,7 +7115,7 @@ async function ajouterObjectif(p){
   /* MEO et tâches cochées : rattachées au nouvel objectif (et détachées de leur objectif précédent) */
   if(nid){
     const ua=[];
-    if(r.lierM&&r.lierM.length&&c.colObjLien&&infoCol(t,c.colObjLien)) ua.push(["BulkUpdateRecord",t,r.lierM,{[c.colObjLien]:r.lierM.map(()=>nid)}]);
+    if(r.lierM&&r.lierM.length&&c.colObjLien&&infoCol(t,c.colObjLien)) ua.push(["BulkUpdateRecord",t,r.lierM,{[c.colObjLien]:r.lierM.map(id=>{ const m=S.data.main.find(y=>y.id===id); return m?valeurLienMeo(m,nid,null):nid; })}]);
     if(r.lierT&&r.lierT.length&&c.colTacheObj&&infoCol(c.tblTache,c.colTacheObj)) ua.push(["BulkUpdateRecord",c.tblTache,r.lierT,{[c.colTacheObj]:r.lierT.map(()=>nid)}]);
     if(ua.length) try{ await grist.docApi.applyUserActions(ua); }catch(e){ toast("Rattachements non enregistrés : "+e.message,true); }
   }
@@ -18850,7 +18865,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="15/12/2026 · 09 h 25";
+const CONSOLE_VERSION="15/12/2026 · 09 h 43";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23220,21 +23235,6 @@ function p2aVueFrise(groupes,cles,an,impr){
   if(impr) return parG.size?h.slice(seg.length):'<p>Aucune action inscrite au P2A avec les filtres actuels.</p>';
   return parG.size?h:seg+'<div class="app-vide">Aucune action MEO ni objectif inscrit.</div>';
 }
-/* planning : seules les instances à programmer (orange) et la mention « sans instance » (gris) */
-function plInstances(l,o){
-  const c=S.cfg;
-  try{
-    if(l.estAction && estObjectif(l.x)){
-      if(sansInstance(l.x)) return '<small class="pl-sans">'+LIB_SANS_INST+'</small>';
-      const t=objInstances(l.x,l.p).filter(j=>!Number(j.ligne[c.colInsDate]))
-        .map(j=>j.periode.libelle+(c.colInsCommentaire&&txt(j.ligne[c.colInsCommentaire]).trim()?" · "+txt(j.ligne[c.colInsCommentaire]).trim():""));
-      return t.length?'<small class="pl-aprog">Instance à programmer : '+esc(t.join(" ; "))+'</small>':'';
-    }
-    const t=String(o.inst||"").split(/\s*;\s*/).filter(x=>/programmer/i.test(x));
-    return t.length?'<small class="pl-aprog">'+esc(t.join(" ; "))+'</small>':'';
-  }catch(e){ return ''; }
-}
-/* tableau du planning : un projet par ligne, colonnes T1 à T4 de l'année ; plusieurs cartes d'un même trimestre s'empilent */
 function planningP2AImprimer(mode){
   const html=planningP2AHtml(mode);
   const fr=document.createElement("iframe");
@@ -23368,6 +23368,35 @@ function plInstances(l,o){
     return t.length?'<small class="pl-aprog">'+esc(t.join(" ; "))+'</small>':'';
   }catch(e){ return ''; }
 }
+/* récapitulatif des MEO et tâches rattachées aux objectifs d'une ligne projet du planning */
+function plRattachements(u){
+  const c=S.cfg, t=c.tblMain;
+  const objs=u.cases.flat().filter(x=>x.l.estAction && x.o.obj).map(x=>x.l.x).filter((o,i,a)=>a.indexOf(o)===i);
+  if(!objs.length) return "";
+  const court=(x,n)=>{ x=String(x||""); return x.length>n?x.slice(0,n-1)+"…":x; };
+  const badge=o=>'<span class="pv-b pv-obj">'+esc(objNum(o))+'</span>';
+  const bMeo=m=>{ const d=decouperLibelleAction(lire(t,m,c.colLibelle)), lib=d.texte||lire(t,m,c.colLibelle);
+    return '<span class="rt-b rt-m" title="'+esc((d.num?d.num+" · ":"")+lib)+'"><i>'+esc(d.num||"MEO")+'</i>'+esc(court(lib,38))+'</span>'; };
+  const bTache=x=>{ const lib=ltSansLien(lire(c.tblTache,x,c.colTacheLibelle))||"(tâche)";
+    return '<span class="rt-b rt-t" title="'+esc(lib)+'"><i>Tâche</i>'+esc(court(lib,38))+'</span>'; };
+  const R=new Map(objs.map(o=>[o.id,objRattaches(o,u.p)]));
+  const parMeo=new Map();
+  objs.forEach(o=>R.get(o.id).me.forEach(m=>{ if(!parMeo.has(m.id)) parMeo.set(m.id,{m,objs:[]}); parMeo.get(m.id).objs.push(o); }));
+  const communes=[...parMeo.values()].filter(x=>x.objs.length>1);
+  let h="";
+  if(communes.length){
+    h+='<div class="rt-ti">Rattachements communs</div>'+communes.map(x=>'<div class="rt-ro">'+bMeo(x.m)+' → '+
+      (x.objs.length===objs.length&&objs.length>2?'<span class="pv-b pv-obj">tous les objectifs</span>':x.objs.map(badge).join(""))+'</div>').join("");
+  }
+  let parObj="";
+  objs.forEach(o=>{
+    const r=R.get(o.id), meos=r.me.filter(m=>parMeo.get(m.id).objs.length===1);
+    if(!meos.length && !r.ta.length) return;
+    parObj+='<div class="rt-ro">'+badge(o)+' ← '+meos.map(bMeo).join("")+r.ta.map(bTache).join("")+'</div>';
+  });
+  if(parObj) h+=(communes.length?'<div class="rt-ti">Par objectif</div>':'<div class="rt-ti">Rattachements</div>')+parObj;
+  return h?'<div class="rt-bloc">'+h+'</div>':'';
+}
 /* tableau du planning : un projet par ligne, colonnes T1 à T4 de l'année ; plusieurs cartes d'un même trimestre s'empilent */
 function planningP2ATableau(groupes,cles,an,sousGrp){
   const c=S.cfg, A=Number(an), typ=APP.p2a.type||"tous", tAuj=aujourdHuiUTC();
@@ -23377,7 +23406,7 @@ function planningP2ATableau(groupes,cles,an,sousGrp){
   const carte=(l,o)=>{
     const lib=String(o.lib||"").replace(/^\d{4}_+/,"");
     const retard=o.ech && o.ech<tAuj && etatDe(l.x)!=="termine" && !o.inter;
-    return '<div class="pv-carte pl-c'+(retard?' pv-retard':'')+'" data-p="'+l.p.id+'" data-a="'+l.x.id+'">'+(l.estAction?p2aBadge(o.obj):'<span class="pv-b pv-avb">AV</span>')+'<b class="pv-titre">'+esc(lib)+'</b>'+
+    return '<div class="pv-carte pl-c'+(retard?' pv-retard':'')+'" data-p="'+l.p.id+'" data-a="'+l.x.id+'">'+(l.estAction?(o.obj?'<span class="pv-b pv-obj">'+esc(objNum(l.x))+'</span>':p2aBadge(false)):'<span class="pv-b pv-avb">AV</span>')+'<b class="pv-titre">'+esc(lib)+'</b>'+
       '<small>'+esc(o.porteur)+'</small>'+plInstances(l,o)+(retard?'<small class="pv-alerte">En retard</small>':'')+
       '<span class="pv-av2"><span class="pv-br"><i style="width:'+Math.max(0,Math.min(100,o.av||0))+'%;background:'+couleurAvctHex(o.av,o.inter)+'"></i></span><b>'+(o.av==null?"–":o.av+" %")+'</b></span></div>';
   };
@@ -23405,7 +23434,7 @@ function planningP2ATableau(groupes,cles,an,sousGrp){
       if(sousGrp && grpDe(u.p)!==grpCourant){ grpCourant=grpDe(u.p); entete+='<tr class="pl-sgrp"><td colspan="5">'+esc(grpCourant)+'</td></tr>'; }
       h+='<tbody class="pl-u">'+entete+'<tr><td class="pl-proj" data-p="'+u.p.id+'">'+(rvCode(u.p)?'<b>'+esc(rvCode(u.p))+'</b> ':'')+esc(rvIntitule(u.p))+
         '<small>'+esc(lire(c.tblMain,u.p,c.colPorteur)||"")+'</small>'+rvLiensAnnexes(u.p)+
-        (u.alerte?'<span class="pl-alerte">⚠ Objectif ou MEO à renseigner au P2A '+A+'</span>':'')+'</td>'+
+        (u.alerte?'<span class="pl-alerte">⚠ Objectif ou MEO à renseigner au P2A '+A+'</span>':'')+plRattachements(u)+'</td>'+
         u.cases.map((cs,q)=>'<td class="'+(q===qAuj?'pt-auj':'')+'">'+cs.sort((a,b)=>(a.o.ech||0)-(b.o.ech||0)).map(x=>carte(x.l,x.o)).join("")+'</td>').join("")+'</tr></tbody>'; entete='';
     });
   });
@@ -23443,7 +23472,7 @@ function planningP2AHtml(mode){
 .pl-sgrp td{background:#f3f5f9;font-weight:bold;font-size:9pt;color:#3c4a6b;padding:3px 7px 3px 18px}
 tbody.pl-sg{break-after:avoid;page-break-after:avoid}
 .pl-aprog{color:#D9822B!important}.pl-sans{color:#7a7f8a!important;font-style:italic}
-.pl-alerte{display:inline-block;margin-top:3px;font-size:8pt;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:3px;padding:0 5px}.pl-alerte-n{color:#8a5300}
+.rt-bloc{margin-top:7px;border-top:1px dashed #c9ced8;padding-top:4px}.rt-ti{font-size:10.5px;color:#7a7f8a;margin:4px 0 2px}.rt-ro{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:3px 0;font-size:11px;line-height:1.35;color:#5b6372}.rt-b{display:inline-block;font-size:10.5px;border:1px solid;border-radius:10px;padding:0 6px;background:transparent;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rt-b i{font-style:normal;font-weight:bold;margin-right:3px}.rt-m{color:#3C3489;border-color:#7F77DD}.rt-t{color:#72243E;border-color:#D4537E}.pl-alerte{display:inline-block;margin-top:3px;font-size:8pt;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:3px;padding:0 5px}.pl-alerte-n{color:#8a5300}
 .pl-proj{font-size:9.5pt}.pl-proj small{display:block;color:#7a7f8a;font-size:8pt;margin-top:2px}
 .pl-tab .pt-auj{background:#F3F8FD}
 .pl-c{margin:0 0 5px!important;padding:5px 7px!important}.pl-c:last-child{margin-bottom:0!important}
