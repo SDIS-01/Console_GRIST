@@ -2416,6 +2416,7 @@ tr.et-implique>td{background:#fffcf5}
 .pl-ipass{color:#2C2C2A!important}.pl-iven{color:#0C447C!important}
 .anx-th-lie{min-width:220px}.anx-td-lie{min-width:220px}.anx-lie{display:flex;align-items:flex-start;gap:6px;width:100%;text-align:left;border:1px solid #d5d9e1;background:#fff;border-radius:6px;padding:3px 6px;margin:0 0 4px;font-size:11.5px;cursor:pointer;line-height:1.3}.anx-lie:hover{border-color:#2A6F97;background:#f5f9fd}.anx-lie b{color:#1f2a44}.anx-lie-av{margin-left:auto;flex:none;font-weight:bold;border-radius:4px;padding:0 5px;font-size:11px}.anx-lie-vide{color:#9aa1ad}
 .pl-etape{border:1px dashed #9FE1CB!important;background:transparent!important}.pl-etape-n{font-style:italic;color:#7a7f8a!important;font-size:10.5px!important;margin-top:3px}
+.p2a-insf{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:14px;font-size:12.5px}.p2a-insf select{width:auto!important;font-size:12px}.p2a-insf input{width:96px!important;font-size:12px}.p2a-insf.on{background:#FFF8EC;border:1px solid #F0C27A;border-radius:6px;padding:2px 6px}.p2a-insx{border:0;background:none;cursor:pointer;color:#8a5300;font-weight:bold}.p2a-insn{font-size:12px;color:#8a5300;font-weight:bold}.pl-ins-hors{opacity:.35}
 </style>
 </head>
 <body>
@@ -18923,7 +18924,7 @@ function fermerRevues(){
 }
 
 /* date de la version livrée (à mettre à jour à chaque livraison) */
-const CONSOLE_VERSION="15/12/2026 · 14 h 48";
+const CONSOLE_VERSION="18/12/2026 · 11 h 44";
 /* ---------- menu Éditions ---------- */
 function menuEditionsHtml(){
   const ctx = APP.vue==="fiche" ? "fiche" : APP.vue==="portefeuille" ? APP.sous : APP.vue;
@@ -23467,8 +23468,9 @@ function plInstances(l,o,q,A){
         const d=Number(j.date)||null, com=c.colInsCommentaire?comSansEntete(txt(j.ligne[c.colInsCommentaire])):"";
         const nom=String(lire(c.tblInstance,j.ligne,c.colInsLibelle)||j.libelleSaisi||"").trim()
           .replace(/\s+du\s+\d{1,2}\/\d{1,2}\/\d{4}.*$/i,"").replace(/^(INFO|AVIS|D[ÉE]CISION|VALIDATION)\s*-\s*/i,"").trim();
-        if(!d) return '<small class="pl-aprog">Instance à programmer : '+esc((j.periode?j.periode.libelle:"")+(com?" · "+com:""))+'</small>';
-        return '<small class="'+(d<auj?'pl-ipass':'pl-iven')+'">Instance : <b>'+esc(nom&&!/^instance$/i.test(nom)?nom:"Instance")+'</b> '+esc(dateVersFR(d))+(com?' · '+esc(com):'')+'</small>';
+        const hors=insDansFiltre(j)===false?' pl-ins-hors':'';
+        if(!d) return '<small class="pl-aprog'+hors+'">Instance à programmer : '+esc((j.periode?j.periode.libelle:"")+(com?" · "+com:""))+'</small>';
+        return '<small class="'+(d<auj?'pl-ipass':'pl-iven')+hors+'">Instance : <b>'+esc(nom&&!/^instance$/i.test(nom)?nom:"Instance")+'</b> '+esc(dateVersFR(d))+(com?' · '+esc(com):'')+'</small>';
       }).join("");
     }
     const t=String(o.inst||"").split(/\s*;\s*/).filter(x=>/programmer/i.test(x));
@@ -23512,7 +23514,7 @@ function plInstancesProjet(p,A){
     const com=c.colInsCommentaire?comSansEntete(txt(j.ligne[c.colInsCommentaire])):"";
     const txtI=(!d?'<b>À programmer</b> '+esc(j.periode?j.periode.libelle:"")+(nomUtile?' · '+esc(nom):'')
                   :'<b>'+esc(nomUtile?nom:"Instance")+'</b> '+esc(dateVersFR(d).slice(0,5)))+(com?' · '+esc(com):'');
-    out[dt.getUTCMonth()/3|0].push({t,h:'<div class="pl-ins '+cls+'">'+txtI+' · '+esc(cible)+'</div>'});
+    out[dt.getUTCMonth()/3|0].push({t,h:'<div class="pl-ins '+cls+(insDansFiltre(j)===false?' pl-ins-hors':'')+'">'+txtI+' · '+esc(cible)+'</div>'});
   });
   return out.map(l=>l.sort((a,b)=>a.t-b.t).map(x=>x.h).join(""));
 }
@@ -23570,6 +23572,7 @@ function planningP2ATableau(groupes,cles,an,sousGrp){
   cles.forEach(k=>{
     const parP=new Map(), Lg=groupes.get(k);
     const nouv=p=>{ if(!parP.has(p.id)) parP.set(p.id,{p,cases:[[],[],[],[]],alerte:false}); return parP.get(p.id); };
+    if(p2aInsBornes()) Lg.forEach(l=>nouv(l.p));
     Lg.filter(garder).forEach(l=>{
       const o=p2aInfosAction(l), q=trim(o);
       if(q>=0){ nouv(l.p).cases[q].push({l,o,q}); nb++; }
@@ -23632,7 +23635,7 @@ function planningP2AHtml(mode){
 .pl-grp td{background:#dfe5ef;font-weight:bold;font-size:10.5pt;padding:5px 7px}.pl-grp span{font-weight:normal;font-size:8.5pt;color:#5b6372;margin-left:10px}
 .pl-sgrp td{background:#f3f5f9;font-weight:bold;font-size:9pt;color:#3c4a6b;padding:3px 7px 3px 18px}
 tbody.pl-sg{break-after:avoid;page-break-after:avoid}
-.pl-etape{border:1px dashed #9FE1CB!important;background:transparent!important}.pl-etape-n{font-style:italic;color:#7a7f8a!important;font-size:7.6pt!important;margin-top:2px}.pl-aprog{color:#D9822B!important}.pl-sans{color:#7a7f8a!important;font-style:italic}.pl-ipass{color:#2C2C2A!important}.pl-iven{color:#0C447C!important}
+.pl-etape{border:1px dashed #9FE1CB!important;background:transparent!important}.pl-etape-n{font-style:italic;color:#7a7f8a!important;font-size:7.6pt!important;margin-top:2px}.pl-ins-hors{opacity:.35}.pl-aprog{color:#D9822B!important}.pl-sans{color:#7a7f8a!important;font-style:italic}.pl-ipass{color:#2C2C2A!important}.pl-iven{color:#0C447C!important}
 .rt-bloc{margin-top:7px;border-top:1px dashed #c9ced8;padding-top:4px}.rt-ti{font-size:10.5px;color:#7a7f8a;margin:4px 0 2px}.rt-ro{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:3px 0;font-size:11px;line-height:1.35;color:#5b6372}.rt-b{display:inline-block;font-size:10.5px;border:1px solid;border-radius:10px;padding:1px 6px;background:transparent;max-width:100%;white-space:normal;line-height:1.3;word-break:break-word}.rt-b i{font-style:normal;font-weight:bold;margin-right:3px}.rt-m,.rt-t{color:#1f2a44}.rt-m{border-color:#7F77DD}.rt-t{border-color:#F4C0D1}.rt-m i{color:#3C3489}.rt-t i{color:#D4537E}.pl-ins{display:block;font-size:11px;line-height:1.35;border-left:3px solid;padding:2px 6px;margin-bottom:5px;white-space:normal;word-break:break-word}.pl-ins b{font-weight:bold}.pl-i-pass{border-color:#444441;color:#2C2C2A}.pl-i-ven{border-color:#185FA5;color:#0C447C}.pl-i-apr{border-color:#D9822B;color:#D9822B}.pl-alerte{display:inline-block;margin-top:3px;font-size:8pt;font-weight:bold;color:#8a5300;background:#FFF1D6;border:1px solid #F0C27A;border-radius:3px;padding:0 5px}.pl-alerte-n{color:#8a5300}
 .pl-proj{font-size:9.5pt}.pl-proj small{display:block;color:#7a7f8a;font-size:8pt;margin-top:2px}
 .pl-tab .pt-auj{background:#F3F8FD}
@@ -23642,9 +23645,37 @@ tbody.pl-sg{break-after:avoid;page-break-after:avoid}
 .pv-avb{background:#2F5597;color:#fff}</style></head><body>`+
     '<div class="pl-h"><img src="'+IMG_LOGO_SDIS+'" alt=""><div><h1>Planning du P2A '+esc(an)+'</h1><div class="s">'+
       (typ==="obj"?"Objectifs":typ==="meo"?"Actions MEO":"Actions AV, MEO et objectifs")+' · regroupement par '+((mode||APP.p2a.grp)==="sponsor"?"sponsor CODIR":(mode||APP.p2a.grp)==="nature"?"nature":"groupement")+
-      ' · filtres de l\'onglet P2A appliqués · édition du '+dateVersFR(aujourdHuiUTC())+'</div></div></div>'+corps+'</body></html>';
+      (p2aInsFiltreTexte()?' · '+esc(p2aInsFiltreTexte()):'')+' · filtres de l\'onglet P2A appliqués · édition du '+dateVersFR(aujourdHuiUTC())+'</div></div></div>'+corps+'</body></html>';
 }
 
+/* filtre « Passages en instance » de l'onglet P2A : APP.p2a.insF={du,au} (secondes UTC, au inclus) */
+function p2aInsBornes(){
+  const F=APP.p2a&&APP.p2a.insF; if(!F || (!F.du && !F.au)) return null;
+  const an=Number(progAnnee())||new Date().getUTCFullYear();
+  return {du:F.du||Date.UTC(an,0,1)/1000, au:F.au?F.au+86399:Date.UTC(an+1,0,1)/1000-1};
+}
+/* une instance est-elle dans l'intervalle ? (null : pas de filtre) */
+function p2aInsFiltreHtml(B,nb){
+  const F=APP.p2a.insF||{}, pers=trainsAnnee(progAnnee());
+  return '<span class="p2a-insf'+(B?' on':'')+'"><span class="et-lab">Passages en instance</span>'+
+    (pers.length?'<select id="p2a-ins-per"><option value="">Période…</option>'+pers.map(x=>'<option value="'+x.id+'"'+(B&&F.du===(x.debut||x.fin)&&F.au===(x.fin||x.debut)?' selected':'')+'>'+esc(x.libelle)+'</option>').join("")+'</select>':'')+
+    ' du '+champDateFR('id="p2a-ins-du" aria-label="Instances à partir du"','',F.du?dateVersFR(F.du):'')+
+    ' au '+champDateFR('id="p2a-ins-au" aria-label="Instances jusqu\'au"','',F.au?dateVersFR(F.au):'')+
+    (B?'<button type="button" id="p2a-ins-x" class="p2a-insx" title="Retirer le filtre">✕</button><span class="p2a-insn">'+nb+' projet'+(nb>1?'s':'')+' avec un '+esc(p2aInsFiltreTexte())+'</span>':'')+'</span>';
+}
+function insDansFiltre(j){
+  const B=p2aInsBornes(); if(!B) return null;
+  const d=Number(j.date)||Number(j.ligne&&j.ligne[S.cfg.colInsDate])||null;
+  if(d) return d>=B.du && d<=B.au;
+  const per=j.periode; if(!per) return false;
+  const a=per.debut||per.fin, b=per.fin||per.debut; if(!a) return false;
+  return a<=B.au && b>=B.du;
+}
+function projetAInstanceFiltre(p){ let I=[]; try{ I=instancesDe(p); }catch(e){} return I.some(j=>insDansFiltre(j)); }
+function p2aInsFiltreTexte(){
+  const B=p2aInsBornes(); if(!B) return "";
+  return "passage en instance du "+dateVersFR(B.du)+" au "+dateVersFR(B.au);
+}
 function rendreP2A(){
   const z=$("#zone-p2a"); if(!z) return;
   const c=S.cfg;
@@ -23659,7 +23690,12 @@ function rendreP2A(){
   const svArch=S.voirArchives; let ps;
   const svPer=S.prog.per;
   S.voirArchives=true; S.prog.per="__aucun"; try{ ps=projetsFiltres(); }finally{ S.voirArchives=svArch; S.prog.per=svPer; }
-  const mil=p2aMillesimes(), L=p2aLignes(ps,mil);
+  const mil=p2aMillesimes();
+  let L=p2aLignes(ps,mil);
+  /* filtre « Passages en instance » : projets ayant une instance (projet, MEO ou objectif) dans l'intervalle */
+  const insB=p2aInsBornes();
+  if(insB){ const ok=new Map(); L=L.filter(l=>{ if(!ok.has(l.p.id)) ok.set(l.p.id,projetAInstanceFiltre(l.p)); return ok.get(l.p.id); }); }
+  const nbProjIns=insB?new Set(L.map(l=>l.p.id)).size:0;
   const etat=x=>etatDe(x);
   const n={termine:0,encours:0,afaire:0,interrompu:0};
   L.forEach(l=>{ n[etat(l.x)]=(n[etat(l.x)]||0)+1; });
@@ -23705,6 +23741,7 @@ function rendreP2A(){
       [["groupement","Groupement"],["sponsor","Sponsor CODIR"],["nature","Nature"]].map(([v,l])=>'<option value="'+v+'"'+(APP.p2a.grp===v?" selected":"")+'>'+l+'</option>').join("")+'</select>'+
       '<span class="pv-seg" role="group" aria-label="Vue">'+[["tableau","Tableau"],["frise","Frise"]].map(([v,l])=>
         '<button type="button" data-p2av="'+v+'" class="'+((APP.p2a.vue||"tableau")===v?"on":"")+'">'+l+'</button>').join("")+'</span>'+
+      p2aInsFiltreHtml(insB,nbProjIns)+
       '<span class="fil-esp"></span>'+
       '<button type="button" class="anx-pdf" id="p2a-revue" title="Revue PDF du P2A de l\'année choisie, regroupée par groupement ou par sponsor CODIR">📄 Revue P2A ▾</button>'+
       '<button type="button" class="anx-xl" id="p2a-xl">⬇ Excel</button></div>'+
@@ -23715,6 +23752,14 @@ function rendreP2A(){
       '<th>Porteur</th><th>Échéance</th><th>Avancement</th><th>Statut</th></tr></thead><tbody>'+corps+'</tbody></table></div>'
       :'<div class="app-vide">Aucune inscription au '+esc(mil.lib)+'.</div>');
   $("#p2a-grp").onchange=e=>{ APP.p2a.grp=e.target.value; rendreP2A(); };
+  { const ps2=$("#p2a-ins-per"), du=$("#p2a-ins-du"), au=$("#p2a-ins-au"), x=$("#p2a-ins-x");
+    const appl=()=>{ const d1=du.value?frVersDate(du.value):null, d2=au.value?frVersDate(au.value):null;
+      if(d1===undefined || d2===undefined){ toast("Date invalide : format jj/mm/aaaa.",true); return; }
+      APP.p2a.insF=(d1||d2)?{du:d1||null,au:d2||null}:null; rendreP2A(); };
+    if(ps2) ps2.onchange=()=>{ const per=trainsAnnee(progAnnee()).find(y=>String(y.id)===ps2.value); if(!per) return;
+      APP.p2a.insF={du:per.debut||per.fin, au:per.fin||per.debut}; rendreP2A(); };
+    if(du) du.onchange=appl; if(au) au.onchange=appl;
+    if(x) x.onclick=()=>{ APP.p2a.insF=null; rendreP2A(); }; }
   z.querySelectorAll("[data-p2av]").forEach(b=>b.onclick=()=>{ APP.p2a.vue=b.dataset.p2av; rendreP2A(); });
   z.querySelectorAll("[data-p2at]").forEach(b=>b.onclick=()=>{ APP.p2a.type=b.dataset.p2at; rendreP2A(); });
   z.querySelectorAll("[data-p2a-impr]").forEach(b=>b.onclick=e=>{ e.stopPropagation();
